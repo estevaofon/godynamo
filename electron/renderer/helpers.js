@@ -14,6 +14,20 @@ function findMatches(text, term) {
   return out
 }
 
+// Index of the next (dir = 1) or previous (dir = -1) match, wrapping around.
+// -1 when there is nothing to navigate.
+function stepMatch(idx, total, dir) {
+  if (!total) return -1
+  return (((idx + dir) % total) + total) % total
+}
+
+// Counter shown next to the Find box: '' (no term), 'No matches', or '2/7'.
+function matchLabel(term, idx, total) {
+  if (!term) return ''
+  if (!total) return 'No matches'
+  return (idx + 1) + '/' + total
+}
+
 function buildItemTemplate(keys) {
   const tmpl = {}
   if (keys && keys.partition) tmpl[keys.partition] = ''
@@ -22,6 +36,6 @@ function buildItemTemplate(keys) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { findMatches, buildItemTemplate } // Node (tests)
+  module.exports = { findMatches, stepMatch, matchLabel, buildItemTemplate } // Node (tests)
 }
 // In the browser these are window globals, consumed by app.js.

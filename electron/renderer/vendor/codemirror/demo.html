@@ -12,7 +12,8 @@
   <div id="ed"></div>
   <button id="get">console.log(getValue())</button>
   <h3>Viewer — createViewer (read-only, foldable)</h3>
-  <input id="q" placeholder="find…" /> <span id="cnt"></span>
+  <input id="q" placeholder="find… (Enter / Shift+Enter)" /> <span id="cnt"></span>
+  <button id="prev">▲</button> <button id="next">▼</button>
   <div id="vw"></div>
   <script src="codemirror.bundle.js"></script>
   <script>
@@ -20,12 +21,20 @@
       id: "u#123", name: "Alice", active: true, score: 42, notes: null,
       tags: ["a", "b", "c"],
       address: { city: "NYC", zip: "10001", geo: { lat: 40.7, lng: -74.0 } },
+      // long enough to scroll, so find navigation has somewhere to go
+      orders: Array.from({ length: 30 }, (_, i) => ({ id: "o#" + i, owner: i % 10 === 0 ? "Alice" : "Bob", total: i * 3 })),
     }, null, 2)
     const ed = CM.createEditor({ parent: document.getElementById('ed'), doc: sample })
     const vw = CM.createViewer({ parent: document.getElementById('vw') }); vw.setValue(sample)
     document.getElementById('get').onclick = () => console.log(ed.getValue())
     function findMatches(text, term){ if(!term) return []; const l=text.toLowerCase(),t=term.toLowerCase(),o=[]; let i=0; for(;;){const x=l.indexOf(t,i); if(x<0)break; o.push({from:x,to:x+t.length}); i=x+t.length;} return o }
     const q = document.getElementById('q')
-    q.oninput = () => { const m = findMatches(sample, q.value); vw.setMatches(m); document.getElementById('cnt').textContent = q.value ? (m.length + ' matches') : '' }
+    let m = [], cur = -1
+    const paint = () => { vw.setMatches(m, cur); document.getElementById('cnt').textContent = q.value ? (m.length ? (cur + 1) + '/' + m.length : 'No matches') : '' }
+    const step = (d) => { if (!m.length) return; cur = (cur + d + m.length) % m.length; paint() }
+    q.oninput = () => { m = findMatches(sample, q.value); cur = m.length ? 0 : -1; paint() }
+    q.onkeydown = (e) => { if (e.key === 'Enter') step(e.shiftKey ? -1 : 1) }
+    document.getElementById('prev').onclick = () => step(-1)
+    document.getElementById('next').onclick = () => step(1)
   </script>
 </body></html>

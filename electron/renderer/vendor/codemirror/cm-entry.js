@@ -4,7 +4,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { json } from "@codemirror/lang-json"
 import {
   syntaxHighlighting, HighlightStyle, bracketMatching,
-  indentOnInput, foldGutter, codeFolding, foldKeymap,
+  indentOnInput, foldGutter, codeFolding, foldKeymap, foldedRanges, unfoldEffect,
 } from "@codemirror/language"
 import { tags as t } from "@lezer/highlight"
 
@@ -24,6 +24,8 @@ const tokyoTheme = EditorView.theme({
     borderRadius: "4px", padding: "0 4px", margin: "0 2px",
   },
   ".cm-find": { backgroundColor: "#e0af68", color: "#0b0f1a" },
+  ".cm-find span": { color: "inherit" },               // syntax colours are unreadable on the mark
+  ".cm-find.cm-find-active": { backgroundColor: "#ff9e64", outline: "2px solid #ff9e64" },
 }, { dark: true })
 
 const tokyoHighlight = HighlightStyle.define([
@@ -78,6 +80,7 @@ const findField = StateField.define({
   provide: (f) => EditorView.decorations.from(f),
 })
 const findMark = Decoration.mark({ class: "cm-find" })
+const findActiveMark = Decoration.mark({ class: "cm-find cm-find-active" })
 
 export function createViewer({ parent }) {
   const view = new EditorView({
@@ -98,11 +101,24 @@ export function createViewer({ parent }) {
       changes: { from: 0, to: view.state.doc.length, insert: s },
       effects: setFindMarks.of(Decoration.none),
     }),
-    setMatches: (ranges) => {
-      const deco = ranges && ranges.length
-        ? Decoration.set(ranges.map((r) => findMark.range(r.from, r.to)), true)
-        : Decoration.none
-      view.dispatch({ effects: setFindMarks.of(deco) })
+    // Marks every range; `active` (index into ranges, optional) gets the stronger
+    // mark, is revealed if it sits inside a folded block, and is scrolled into view.
+    setMatches: (ranges, active = -1) => {
+      if (!ranges || !ranges.length) {
+        view.dispatch({ effects: setFindMarks.of(Decoration.none) })
+        return
+      }
+      const effects = [setFindMarks.of(Decoration.set(
+        ranges.map((r, i) => (i === active ? findActiveMark : findMark).range(r.from, r.to)), true,
+      ))]
+      const cur = ranges[active]
+      if (cur) {
+        foldedRanges(view.state).between(cur.from, cur.to, (from, to) => {
+          effects.push(unfoldEffect.of({ from, to }))
+        })
+        effects.push(EditorView.scrollIntoView(cur.from, { y: "center" }))
+      }
+      view.dispatch({ effects })
     },
     focus: () => view.focus(),
   }

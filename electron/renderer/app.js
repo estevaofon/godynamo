@@ -637,38 +637,72 @@ function getViewer() {
   return cmViewer
 }
 
+// Find state of the item-detail modal: every match of the current term plus the
+// one the view is parked on (-1 = none).
+const detailFind = { matches: [], idx: -1 }
+
+// Recomputes the matches for the Find box and jumps to the first one.
 function renderDetailBody() {
-  const term = $('detail-search').value
+  detailFind.matches = findMatches(state.detailText, $('detail-search').value)
+  detailFind.idx = detailFind.matches.length ? 0 : -1
+  paintDetailFind()
+}
+
+// Moves to the next (dir = 1) / previous (dir = -1) match, wrapping around.
+function stepDetailFind(dir) {
+  if (!detailFind.matches.length) return
+  detailFind.idx = stepMatch(detailFind.idx, detailFind.matches.length, dir)
+  paintDetailFind()
+}
+
+// Highlights the matches, scrolls the current one into view and updates the counter.
+function paintDetailFind() {
+  const { matches, idx } = detailFind
+  $('detail-matches').textContent = matchLabel($('detail-search').value, idx, matches.length)
+  $('detail-prev').disabled = $('detail-next').disabled = matches.length === 0
+
   const v = getViewer()
   if (v) {                                             // CM path: value set in openDetail; here we only mark
-    const matches = findMatches(state.detailText, term)
-    v.setMatches(matches)
-    $('detail-matches').textContent = term ? (matches.length + (matches.length === 1 ? ' match' : ' matches')) : ''
+    v.setMatches(matches, idx)
     return
   }
-  // fallback: original <mark> overlay
+  // fallback (no bundle): <mark> overlay
   const body = $('detail-body')
-  if (!term) {
-    body.textContent = state.detailText
-    $('detail-matches').textContent = ''
+  const text = state.detailText
+  if (!matches.length) {
+    body.textContent = text
     return
   }
-  const escaped = escapeHtml(state.detailText)
-  const escTerm = escapeHtml(term)
-  const lower = escaped.toLowerCase()
-  const tlower = escTerm.toLowerCase()
-  let result = ''
-  let i = 0
-  let count = 0
-  while (true) {
-    const idx = lower.indexOf(tlower, i)
-    if (idx === -1) { result += escaped.slice(i); break }
-    result += escaped.slice(i, idx) + '<mark>' + escaped.slice(idx, idx + escTerm.length) + '</mark>'
-    i = idx + escTerm.length
-    count++
+  let html = ''
+  let pos = 0
+  matches.forEach((m, i) => {
+    html += escapeHtml(text.slice(pos, m.from)) +
+      (i === idx ? '<mark class="active">' : '<mark>') + escapeHtml(text.slice(m.from, m.to)) + '</mark>'
+    pos = m.to
+  })
+  body.innerHTML = html + escapeHtml(text.slice(pos))
+  const active = body.querySelector('mark.active')
+  if (active) active.scrollIntoView({ block: 'center' })
+}
+
+function onDetailSearchKey(e) {
+  if (e.key !== 'Enter') return
+  e.preventDefault()
+  stepDetailFind(e.shiftKey ? -1 : 1)
+}
+
+// While the detail modal is the top-most layer: Ctrl/Cmd+F focuses Find, F3 / Shift+F3 navigate.
+function onDetailShortcut(e) {
+  if ($('detail').classList.contains('hidden')) return
+  if (!$('editor').classList.contains('hidden') || !$('confirm').classList.contains('hidden')) return
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+    e.preventDefault()
+    $('detail-search').focus()
+    $('detail-search').select()
+  } else if (e.key === 'F3') {
+    e.preventDefault()
+    stepDetailFind(e.shiftKey ? -1 : 1)
   }
-  body.innerHTML = result
-  $('detail-matches').textContent = count + (count === 1 ? ' match' : ' matches')
 }
 
 function openDetail(title, text, withEditDelete) {
@@ -891,6 +925,10 @@ window.addEventListener('DOMContentLoaded', () => {
   $('grid-wrap').addEventListener('scroll', () => { if (state) state.scrollTop = $('grid-wrap').scrollTop })
   $('detail-close').addEventListener('click', () => hide($('detail')))
   $('detail-search').addEventListener('input', renderDetailBody)
+  $('detail-search').addEventListener('keydown', onDetailSearchKey)
+  $('detail-prev').addEventListener('click', () => stepDetailFind(-1))
+  $('detail-next').addEventListener('click', () => stepDetailFind(1))
+  document.addEventListener('keydown', onDetailShortcut)
   $('detail-copy').addEventListener('click', copyDetail)
   $('new-item-btn').addEventListener('click', openNewItem)
   $('create-table-btn').addEventListener('click', openCreateTable)
