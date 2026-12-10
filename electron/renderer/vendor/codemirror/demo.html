@@ -3,18 +3,19 @@
 <style>
   body { background:#0b0f1a; color:#c8d3f5; font-family:'Segoe UI',sans-serif; margin:16px; }
   h3 { color:#7aa2f7; }
-  #ed, #vw { border:1px solid #2a3450; border-radius:6px; margin:8px 0; height:240px; overflow:hidden; display:flex; }
-  #ed .cm-editor, #vw .cm-editor { width:100%; height:100%; }
-  button, input { background:#2a3450; color:#c8d3f5; border:1px solid #2a3450; border-radius:6px; padding:6px; }
+  #ed { border:1px solid #2a3450; border-radius:6px; margin:8px 0; height:420px; overflow:hidden; display:flex; }
+  #ed .cm-editor { width:100%; height:100%; }
+  button, input[type="text"] { background:#2a3450; color:#c8d3f5; border:1px solid #2a3450; border-radius:6px; padding:6px; }
 </style></head>
 <body>
-  <h3>Editor — createEditor (fold via gutter or Ctrl-Shift-[ )</h3>
-  <div id="ed"></div>
-  <button id="get">console.log(getValue())</button>
-  <h3>Viewer — createViewer (read-only, foldable)</h3>
-  <input id="q" placeholder="find… (Enter / Shift+Enter)" /> <span id="cnt"></span>
+  <h3>createEditor — edit, fold (gutter or Ctrl-Shift-[ ), find, read-only</h3>
+  <input type="text" id="q" placeholder="find… (Enter / Shift+Enter)" /> <span id="cnt"></span>
   <button id="prev">▲</button> <button id="next">▼</button>
-  <div id="vw"></div>
+  <label><input type="checkbox" id="ro" /> read-only</label>
+  <button id="other">load other doc (setValue)</button>
+  <button id="get">console.log(getValue())</button>
+  <span id="changes"></span>
+  <div id="ed"></div>
   <script src="codemirror.bundle.js"></script>
   <script>
     const sample = JSON.stringify({
@@ -24,17 +25,25 @@
       // long enough to scroll, so find navigation has somewhere to go
       orders: Array.from({ length: 30 }, (_, i) => ({ id: "o#" + i, owner: i % 10 === 0 ? "Alice" : "Bob", total: i * 3 })),
     }, null, 2)
-    const ed = CM.createEditor({ parent: document.getElementById('ed'), doc: sample })
-    const vw = CM.createViewer({ parent: document.getElementById('vw') }); vw.setValue(sample)
-    document.getElementById('get').onclick = () => console.log(ed.getValue())
+    const other = JSON.stringify({ id: "u#999", name: "Other doc", owner: "Alice" }, null, 2)
     function findMatches(text, term){ if(!term) return []; const l=text.toLowerCase(),t=term.toLowerCase(),o=[]; let i=0; for(;;){const x=l.indexOf(t,i); if(x<0)break; o.push({from:x,to:x+t.length}); i=x+t.length;} return o }
     const q = document.getElementById('q')
-    let m = [], cur = -1
-    const paint = () => { vw.setMatches(m, cur); document.getElementById('cnt').textContent = q.value ? (m.length ? (cur + 1) + '/' + m.length : 'No matches') : '' }
-    const step = (d) => { if (!m.length) return; cur = (cur + d + m.length) % m.length; paint() }
-    q.oninput = () => { m = findMatches(sample, q.value); cur = m.length ? 0 : -1; paint() }
+    let m = [], cur = -1, changes = 0
+    const paint = (scroll) => { ed.setMatches(m, cur, scroll); document.getElementById('cnt').textContent = q.value ? (m.length ? (cur + 1) + '/' + m.length : 'No matches') : '' }
+    const search = (first, scroll) => { m = findMatches(ed.getValue(), q.value); cur = m.length ? (first || cur < 0 ? 0 : Math.min(cur, m.length - 1)) : -1; paint(scroll) }
+    const step = (d) => { if (!m.length) return; cur = (cur + d + m.length) % m.length; paint(true) }
+    const ed = CM.createEditor({
+      parent: document.getElementById('ed'), doc: sample,
+      // an edit recomputes the marks but must not scroll
+      onChange: () => { document.getElementById('changes').textContent = 'onChange × ' + (++changes); search(false, false) },
+    })
+    window.ed = ed
+    q.oninput = () => search(true, true)
     q.onkeydown = (e) => { if (e.key === 'Enter') step(e.shiftKey ? -1 : 1) }
     document.getElementById('prev').onclick = () => step(-1)
     document.getElementById('next').onclick = () => step(1)
+    document.getElementById('ro').onchange = (e) => ed.setReadOnly(e.target.checked)
+    document.getElementById('other').onclick = () => { ed.setValue(other); search(true, true) }
+    document.getElementById('get').onclick = () => console.log(ed.getValue())
   </script>
 </body></html>

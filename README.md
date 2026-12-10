@@ -98,10 +98,14 @@ On **Windows** the Electron runtime is downloaded and installed automatically on
 first launch — no extra steps. On **Ubuntu / Linux** a few manual adjustments are
 required after install; see the [Linux / Ubuntu notes](#linux--ubuntu-notes) below.
 
-Item JSON (both the detail view and the editor) renders with **syntax highlighting**
-and **collapsible `{…}` / `[…]` blocks** (CodeMirror 6): fold a sub-object to skim a
-large record, or — in the editor — fold then select-and-delete a whole sub-tree in one
-move, the way Dynobase does.
+Clicking a row opens the item in a **single window that is already editable**: find
+(with match navigation), copy, delete and save all live there — no separate edit
+screen, the way Dynobase does. Nothing is written until you press **Save** (enabled
+once you change something); closing the window discards your edits.
+
+Item JSON renders with **syntax highlighting** and **collapsible `{…}` / `[…]` blocks**
+(CodeMirror 6): fold a sub-object to skim a large record, or fold then
+select-and-delete a whole sub-tree in one move.
 
 ### Setup (automatic on first run)
 

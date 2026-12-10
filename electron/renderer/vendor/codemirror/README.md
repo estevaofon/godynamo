@@ -1,7 +1,7 @@
 # Vendored CodeMirror 6
 
 `codemirror.bundle.js` is a generated, committed esbuild IIFE bundle that exposes
-`window.CM = { createEditor, createViewer }`. It is the only file the app loads.
+`window.CM = { createEditor }`. It is the only file the app loads.
 
 ## Regenerate
 

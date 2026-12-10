@@ -35,7 +35,32 @@ function buildItemTemplate(keys) {
   return tmpl
 }
 
+// What the item window offers in each mode: 'item' (a row of the grid), 'new'
+// (New item) or 'schema'. Anything else gets no write access.
+function detailActions(mode) {
+  if (mode === 'item') return { editable: true, save: true, del: true }
+  if (mode === 'new') return { editable: true, save: true, del: false }
+  return { editable: false, save: false, del: false }
+}
+
+// Match to stay parked on after an edit recomputed the matches: the same position
+// while it still exists, the last one if the list shrank, -1 when nothing matches.
+function keepMatch(prevIdx, total) {
+  if (!total) return -1
+  if (prevIdx < 0) return 0
+  return Math.min(prevIdx, total - 1)
+}
+
+// Whether Save is available: only in a mode that can write, with no request in flight
+// and only once the text differs from what was opened — so a stray click on Save
+// (e.g. the second click of a double-click on a row) never rewrites an untouched item.
+function saveEnabled(mode, openedText, currentText, busy) {
+  return detailActions(mode).save && !busy && currentText !== openedText
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { findMatches, stepMatch, matchLabel, buildItemTemplate } // Node (tests)
+  module.exports = {                                   // Node (tests)
+    findMatches, stepMatch, matchLabel, buildItemTemplate, detailActions, keepMatch, saveEnabled,
+  }
 }
 // In the browser these are window globals, consumed by app.js.

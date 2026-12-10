@@ -33,7 +33,7 @@ function newTab(name, region) {
     cursor: '', items: [], rendered: [],
     conditions: [], filterActive: false, mode: '', scanned: 0,
     strategy: { mode: '', index: '' }, override: { mode: 'auto', index: '' },
-    sort: { column: null, dir: 'asc' }, selectedIdx: -1, selectedItem: null, detailText: '',
+    sort: { column: null, dir: 'asc' },
   }
 }
 
@@ -105,8 +105,7 @@ function openTable(name, region, opts) {
 function activate(id) {
   conn.activeId = id
   state = conn.tabs.find((t) => t.id === id) || null
-  hide($('detail'))
-  hide($('editor'))
+  closeDetail()
   hideContextMenu()
   if (!state) { showEmptyState(); renderTabs(); renderSidebar(); return }
   show($('grid-wrap'))
@@ -153,7 +152,7 @@ function closeTab(id) {
   if (conn.activeId === id) {
     const next = conn.tabs[i] || conn.tabs[i - 1]
     if (next) { activate(next.id) }
-    else { conn.activeId = null; state = null; hide($('detail')); hide($('editor')); showEmptyState(); renderTabs(); renderSidebar() }
+    else { conn.activeId = null; state = null; closeDetail(); showEmptyState(); renderTabs(); renderSidebar() }
   } else {
     renderTabs()
     renderSidebar()
@@ -218,7 +217,7 @@ async function discoverInto(profile, resetTabs) {
     conn.tabs = []
     conn.activeId = null
     state = null
-    hide($('detail')); hide($('editor')); hideContextMenu()
+    closeDetail(); hideContextMenu()
     showEmptyState(); renderTabs()
   }
   const wasExpanded = new Set(conn.regions.filter((r) => r.expanded).map((r) => r.region))
@@ -308,8 +307,6 @@ async function loadPage(tab, reset) {
     if (reset) {
       tab.items = []
       tab.scanned = 0
-      tab.selectedIdx = -1
-      tab.selectedItem = null
     }
     tab.items = tab.items.concat(data.items || [])
     tab.cursor = data.cursor || ''
@@ -625,64 +622,89 @@ function renderGrid() {
   })
 }
 
-function escapeHtml(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+// --- The item window: one JSON editor for an item, a new item or the schema ---
+// CodeMirror when the bundle is present, a plain <textarea> otherwise.
+// What the window is showing. `gen` changes every time it opens or closes, so a
+// save/delete that answers late can tell its window is gone; `tab` and `item` are
+// what was opened, so a write never targets whatever happens to be current.
+const detail = {
+  mode: 'schema',                                      // 'item' | 'new' | 'schema' (see detailActions)
+  gen: 0, tab: null, item: null, opened: '', busy: false,
+}
+let cmEditor = null
+let editorFallback = null
+function getEditor() {
+  if (cmEditor) return cmEditor
+  if (window.CM) { cmEditor = window.CM.createEditor({ parent: $('detail-body'), onChange: onDetailEdit }) }
+  return cmEditor
+}
+function fallbackEditor() {
+  if (!editorFallback) {
+    editorFallback = document.createElement('textarea')
+    editorFallback.id = 'detail-text'
+    editorFallback.spellcheck = false
+    editorFallback.addEventListener('input', onDetailEdit)
+    $('detail-body').appendChild(editorFallback)
+  }
+  return editorFallback
+}
+function getDetailText() {
+  const ed = getEditor()
+  return ed ? ed.getValue() : fallbackEditor().value
+}
+function setDetailText(text, readOnly) {
+  const ed = getEditor()
+  if (ed) {
+    ed.setValue(text)
+    ed.setReadOnly(readOnly)
+  } else {
+    fallbackEditor().value = text
+    fallbackEditor().readOnly = readOnly
+  }
+}
+function focusDetailText() {
+  const ed = getEditor()
+  if (ed) ed.focus(); else fallbackEditor().focus()
 }
 
-// --- CodeMirror read-only viewer singleton (null if the bundle is absent) ---
-let cmViewer = null
-function getViewer() {
-  if (cmViewer) return cmViewer
-  if (window.CM) { cmViewer = window.CM.createViewer({ parent: $('detail-body') }) }
-  return cmViewer
-}
-
-// Find state of the item-detail modal: every match of the current term plus the
-// one the view is parked on (-1 = none).
+// Find state of the item window: every match of the current term plus the one the
+// view is parked on (-1 = none).
 const detailFind = { matches: [], idx: -1 }
 
-// Recomputes the matches for the Find box and jumps to the first one.
+// The Find term changed: recompute the matches and jump to the first one.
 function renderDetailBody() {
-  detailFind.matches = findMatches(state.detailText, $('detail-search').value)
+  detailFind.matches = findMatches(getDetailText(), $('detail-search').value)
   detailFind.idx = detailFind.matches.length ? 0 : -1
-  paintDetailFind()
+  paintDetailFind(true)
+}
+
+// The text was edited: recompute the matches but stay where the user is typing.
+function onDetailEdit() {
+  syncDetailButtons()
+  detailFind.matches = findMatches(getDetailText(), $('detail-search').value)
+  detailFind.idx = keepMatch(detailFind.idx, detailFind.matches.length)
+  paintDetailFind(false)
 }
 
 // Moves to the next (dir = 1) / previous (dir = -1) match, wrapping around.
 function stepDetailFind(dir) {
   if (!detailFind.matches.length) return
   detailFind.idx = stepMatch(detailFind.idx, detailFind.matches.length, dir)
-  paintDetailFind()
+  paintDetailFind(true)
+  if (!getEditor()) {                                  // fallback: no marks, select the match instead
+    const m = detailFind.matches[detailFind.idx]
+    fallbackEditor().focus()
+    fallbackEditor().setSelectionRange(m.from, m.to)
+  }
 }
 
-// Highlights the matches, scrolls the current one into view and updates the counter.
-function paintDetailFind() {
+// Highlights the matches and updates the counter; with `scroll`, reveals the current one.
+function paintDetailFind(scroll) {
   const { matches, idx } = detailFind
   $('detail-matches').textContent = matchLabel($('detail-search').value, idx, matches.length)
   $('detail-prev').disabled = $('detail-next').disabled = matches.length === 0
-
-  const v = getViewer()
-  if (v) {                                             // CM path: value set in openDetail; here we only mark
-    v.setMatches(matches, idx)
-    return
-  }
-  // fallback (no bundle): <mark> overlay
-  const body = $('detail-body')
-  const text = state.detailText
-  if (!matches.length) {
-    body.textContent = text
-    return
-  }
-  let html = ''
-  let pos = 0
-  matches.forEach((m, i) => {
-    html += escapeHtml(text.slice(pos, m.from)) +
-      (i === idx ? '<mark class="active">' : '<mark>') + escapeHtml(text.slice(m.from, m.to)) + '</mark>'
-    pos = m.to
-  })
-  body.innerHTML = html + escapeHtml(text.slice(pos))
-  const active = body.querySelector('mark.active')
-  if (active) active.scrollIntoView({ block: 'center' })
+  const ed = getEditor()
+  if (ed) ed.setMatches(matches, idx, scroll)
 }
 
 function onDetailSearchKey(e) {
@@ -691,10 +713,10 @@ function onDetailSearchKey(e) {
   stepDetailFind(e.shiftKey ? -1 : 1)
 }
 
-// While the detail modal is the top-most layer: Ctrl/Cmd+F focuses Find, F3 / Shift+F3 navigate.
+// While the item window is the top-most layer: Ctrl/Cmd+F focuses Find, F3 / Shift+F3 navigate.
 function onDetailShortcut(e) {
   if ($('detail').classList.contains('hidden')) return
-  if (!$('editor').classList.contains('hidden') || !$('confirm').classList.contains('hidden')) return
+  if (!$('confirm').classList.contains('hidden')) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
     e.preventDefault()
     $('detail-search').focus()
@@ -705,32 +727,63 @@ function onDetailShortcut(e) {
   }
 }
 
-function openDetail(title, text, withEditDelete) {
-  state.detailText = text
+// Save needs an edit to save and no request in flight; Delete only the latter.
+function syncDetailButtons() {
+  $('detail-save').disabled = !saveEnabled(detail.mode, detail.opened, getDetailText(), detail.busy)
+  $('detail-delete').disabled = detail.busy
+}
+
+function setDetailBusy(busy) {
+  detail.busy = busy
+  syncDetailButtons()
+}
+
+function openDetail(title, text, mode, item) {
+  const actions = detailActions(mode)
+  Object.assign(detail, { mode, gen: detail.gen + 1, tab: state, item: item || null, busy: false })
   $('detail-title').textContent = title
   $('detail-search').value = ''
+  $('detail-error').textContent = ''
   show($('detail'))                                    // show first so CM mounts visible
-  const v = getViewer()
-  if (v) v.setValue(text)
+  setDetailText(text, !actions.editable)
+  detail.opened = getDetailText()
+  if (actions.save) show($('detail-save')); else hide($('detail-save'))
+  if (actions.del) show($('detail-delete')); else hide($('detail-delete'))
+  syncDetailButtons()
   renderDetailBody()
-  if (withEditDelete) {
-    show($('detail-edit'))
-    show($('detail-delete'))
-  } else {
-    hide($('detail-edit'))
-    hide($('detail-delete'))
+  if (actions.editable) focusDetailText()
+}
+
+// Closes the window (discarding edits) together with its delete confirmation.
+function closeDetail() {
+  detail.gen++
+  hide($('detail'))
+  hide($('confirm'))
+}
+
+// A save/delete failed: tell the user in the window it came from, or in the status
+// line when that window is already gone.
+function reportDetailError(gen, tab, inWindow, inStatus) {
+  if (gen === detail.gen) {
+    setDetailBusy(false)
+    $('detail-error').textContent = inWindow
+    return
   }
+  tab.status = inStatus
+  if (tab.id === conn.activeId) $('status').textContent = inStatus
 }
 
 function showItem(idx) {
   const item = state.rendered[idx]
-  state.selectedIdx = idx
-  state.selectedItem = item
-  openDetail('Item', JSON.stringify(item, null, 2), true)
+  openDetail('Item', JSON.stringify(item, null, 2), 'item', item)
+}
+
+function openNewItem() {
+  openDetail('New item', JSON.stringify(buildItemTemplate(state.keys), null, 2), 'new')
 }
 
 function showSchema() {
-  openDetail('Schema: ' + state.currentTable, state.schemaRaw || '', false)
+  openDetail('Schema: ' + state.currentTable, state.schemaRaw || '', 'schema')
 }
 
 function copyDetail() {
@@ -740,7 +793,7 @@ function copyDetail() {
     btn.textContent = label
     btn._restoreTimer = setTimeout(() => { btn.textContent = 'Copy' }, 1200)
   }
-  navigator.clipboard.writeText(state.detailText)
+  navigator.clipboard.writeText(getDetailText())
     .then(() => flash('Copied!'))
     .catch(() => flash('Copy failed'))
 }
@@ -779,92 +832,50 @@ async function exportCSV() {
   }
 }
 
-// --- CodeMirror editor singleton (falls back to a <textarea> if the bundle is absent) ---
-let cmEditor = null
-let editorFallback = null
-function getEditor() {
-  if (cmEditor) return cmEditor
-  if (window.CM) { cmEditor = window.CM.createEditor({ parent: $('editor-cm'), doc: '' }) }
-  return cmEditor
-}
-function fallbackEditor() {
-  if (!editorFallback) {
-    editorFallback = document.createElement('textarea')
-    editorFallback.id = 'editor-text'
-    editorFallback.spellcheck = false
-    $('editor-cm').appendChild(editorFallback)
-  }
-  return editorFallback
-}
-function setEditorValue(s) {
-  const ed = getEditor()
-  if (ed) ed.setValue(s); else fallbackEditor().value = s
-}
-function getEditorValue() {
-  const ed = getEditor()
-  return ed ? ed.getValue() : fallbackEditor().value
-}
-function focusEditor() {
-  const ed = getEditor()
-  if (ed) ed.focus(); else fallbackEditor().focus()
-}
-
-function openNewItem() {
-  $('editor-title').textContent = 'New item'
-  $('editor-error').textContent = ''
-  show($('editor'))                                    // show first so CM mounts visible
-  setEditorValue(JSON.stringify(buildItemTemplate(state.keys), null, 2))
-  focusEditor()
-}
-
-function openEditItem() {
-  if (!state.selectedItem) return
-  $('editor-title').textContent = 'Edit item'
-  $('editor-error').textContent = ''
-  hide($('detail'))
-  show($('editor'))                                    // show first so CM mounts visible
-  setEditorValue(JSON.stringify(state.selectedItem, null, 2))
-  focusEditor()
-}
-
-async function saveEditor() {
-  const text = getEditorValue()
+// The only place an edit reaches DynamoDB: Save in the item window.
+async function saveDetail() {
+  const text = getDetailText()
+  if (!saveEnabled(detail.mode, detail.opened, text, detail.busy)) return
   try {
     JSON.parse(text)
   } catch (e) {
-    $('editor-error').textContent = 'Invalid JSON: ' + e.message
+    $('detail-error').textContent = 'Invalid JSON: ' + e.message
     return
   }
-  $('editor-error').textContent = ''
-  $('editor-save').disabled = true
+  const { gen, tab } = detail
+  $('detail-error').textContent = ''
+  setDetailBusy(true)
   try {
-    await window.api.saveItem(state.currentTable, state.region, text)
-    hide($('editor'))
-    await loadPage(state, true)
+    await window.api.saveItem(tab.currentTable, tab.region, text)
   } catch (err) {
-    $('editor-error').textContent = err.message
-  } finally {
-    $('editor-save').disabled = false
+    reportDetailError(gen, tab, err.message, 'Save failed: ' + err.message)
+    return
   }
+  if (gen === detail.gen) closeDetail()
+  if (conn.tabs.includes(tab)) await loadPage(tab, true)
 }
 
 function confirmDelete() {
-  if (!state.selectedItem) return
+  if (!detailActions(detail.mode).del || !detail.item || detail.busy) return
   $('confirm-text').textContent = 'Delete this item? This cannot be undone.'
   show($('confirm'))
 }
 
+// Deletes the item as it was opened; unsaved edits in the window are ignored.
 async function doDelete() {
   hide($('confirm'))
-  if (!state.selectedItem) return
-  const json = JSON.stringify(state.selectedItem)
+  if ($('detail').classList.contains('hidden')) return
+  if (!detailActions(detail.mode).del || !detail.item || detail.busy) return
+  const { gen, tab, item } = detail
+  setDetailBusy(true)
   try {
-    await window.api.deleteItem(state.currentTable, state.region, json)
-    hide($('detail'))
-    await loadPage(state, true)
+    await window.api.deleteItem(tab.currentTable, tab.region, JSON.stringify(item))
   } catch (err) {
-    $('status').textContent = 'Error: ' + err.message
+    reportDetailError(gen, tab, 'Error: ' + err.message, 'Delete failed: ' + err.message)
+    return
   }
+  if (gen === detail.gen) closeDetail()
+  if (conn.tabs.includes(tab)) await loadPage(tab, true)
 }
 
 function openCreateTable() {
@@ -923,7 +934,7 @@ window.addEventListener('DOMContentLoaded', () => {
   $('more-btn').addEventListener('click', () => loadPage(state, false))
   $('page-size').addEventListener('change', () => { if (state) loadPage(state, true) })
   $('grid-wrap').addEventListener('scroll', () => { if (state) state.scrollTop = $('grid-wrap').scrollTop })
-  $('detail-close').addEventListener('click', () => hide($('detail')))
+  $('detail-close').addEventListener('click', closeDetail)
   $('detail-search').addEventListener('input', renderDetailBody)
   $('detail-search').addEventListener('keydown', onDetailSearchKey)
   $('detail-prev').addEventListener('click', () => stepDetailFind(-1))
@@ -934,10 +945,8 @@ window.addEventListener('DOMContentLoaded', () => {
   $('create-table-btn').addEventListener('click', openCreateTable)
   $('export-json').addEventListener('click', exportJSON)
   $('export-csv').addEventListener('click', exportCSV)
-  $('detail-edit').addEventListener('click', openEditItem)
   $('detail-delete').addEventListener('click', confirmDelete)
-  $('editor-close').addEventListener('click', () => hide($('editor')))
-  $('editor-save').addEventListener('click', saveEditor)
+  $('detail-save').addEventListener('click', saveDetail)
   $('ct-close').addEventListener('click', () => hide($('createtable')))
   $('ct-create').addEventListener('click', submitCreateTable)
   $('confirm-no').addEventListener('click', () => hide($('confirm')))

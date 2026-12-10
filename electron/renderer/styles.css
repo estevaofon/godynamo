@@ -34,7 +34,7 @@ table#grid { border-collapse: collapse; width: 100%; font-size: 12px; }
 .detail-card header span { font-weight: bold; }
 .detail-card header button { margin-left: auto; }
 #detail-body { overflow: hidden; height: 70vh; padding: 0; margin: 0; font-family: 'Cascadia Code', monospace; font-size: 12px; white-space: pre; }
-#detail-body:not(:has(.cm-editor)) { overflow: auto; padding: 8px; }  /* fallback path (no bundle) */
+#detail-body > textarea#detail-text { width: 100%; height: 100%; margin: 0; padding: 8px; border: none; border-radius: 0; resize: none; background: #0b0f1a; color: #c8d3f5; font-family: 'Cascadia Code', monospace; font-size: 12px; white-space: pre; }  /* fallback only (no bundle) */
 #detail-body .cm-editor { width: 100%; height: 100%; }
 #pagesize-label { font-size: 12px; color: #828bb8; display: flex; align-items: center; gap: 4px; }
 #pagesize-label select { padding: 2px 4px; font-size: 12px; }
@@ -48,28 +48,24 @@ table#grid { border-collapse: collapse; width: 100%; font-size: 12px; }
 .filter-remove { padding: 4px 8px; }
 #filter-actions { margin-top: 8px; display: flex; gap: 8px; }
 #create-table-btn { width: 100%; margin-bottom: 8px; }
-#editor, #createtable, #confirm { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; }
+#createtable, #confirm { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; }
 .modal-card { background: #131a2b; border: 1px solid #2a3450; border-radius: 8px; width: 60%; max-width: 720px; max-height: 85%; display: flex; flex-direction: column; }
 .modal-card.small { width: 360px; max-width: 360px; padding: 20px; }
 .modal-card header { display: flex; align-items: center; padding: 12px; border-bottom: 1px solid #2a3450; }
 .modal-card header span { font-weight: bold; }
 .modal-card header button { margin-left: auto; }
-#editor-text { min-height: 320px; margin: 12px; background: #0b0f1a; color: #c8d3f5; border: 1px solid #2a3450; border-radius: 6px; padding: 8px; font-family: 'Cascadia Code', monospace; font-size: 12px; resize: vertical; }
-#editor-cm { margin: 12px; height: 60vh; overflow: hidden; border: 1px solid #2a3450; border-radius: 6px; display: flex; }
-#editor-cm .cm-editor { width: 100%; height: 100%; }
-#editor-cm > textarea#editor-text { margin: 0; border: none; width: 100%; }  /* fallback only */
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; padding: 12px; }
 .ct-form { display: flex; flex-direction: column; gap: 8px; padding: 16px; overflow-y: auto; }
 .ct-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-#editor .error, #createtable .error { padding: 0 12px; }
+#detail .error, #createtable .error { padding: 0 12px; }
+#detail .error { margin: 0; min-height: 0; }
+#detail .error:not(:empty) { padding: 8px 12px; border-top: 1px solid #2a3450; }
 .detail-card header { gap: 8px; }
 #detail-title { margin-right: auto; }
 .detail-card header button { margin-left: 0; }
 #detail-search { background: #0b0f1a; color: #c8d3f5; border: 1px solid #2a3450; border-radius: 6px; padding: 4px 8px; font-size: 12px; }
 #detail-matches { font-size: 11px; color: #828bb8; min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 .detail-card header .find-nav { padding: 4px 8px; font-size: 11px; }
-#detail-body mark { background: #e0af68; color: #0b0f1a; }
-#detail-body mark.active { background: #ff9e64; outline: 2px solid #ff9e64; }
 #grid th.sortable { cursor: pointer; user-select: none; }
 #grid th.sortable:hover { color: #7aa2f7; }
 #filter-strategy { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #2a3450; }
