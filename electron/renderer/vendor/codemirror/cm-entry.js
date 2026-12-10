@@ -8,42 +8,47 @@ import {
 } from "@codemirror/language"
 import { tags as t } from "@lezer/highlight"
 
-// Tokyo Night — matches electron/renderer/styles.css.
-const tokyoTheme = EditorView.theme({
-  "&": { color: "#c8d3f5", backgroundColor: "#0b0f1a", height: "100%" },
-  ".cm-content": { fontFamily: "'Cascadia Code', monospace", fontSize: "12px", caretColor: "#c8d3f5" },
-  ".cm-scroller": { fontFamily: "'Cascadia Code', monospace" },
-  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#c8d3f5" },
-  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "#2a3450" },
-  ".cm-gutters": { backgroundColor: "#131a2b", color: "#828bb8", border: "none" },
-  ".cm-activeLine": { backgroundColor: "rgba(19,26,43,0.45)" },
-  ".cm-activeLineGutter": { backgroundColor: "#131a2b" },
-  ".cm-foldGutter .cm-gutterElement": { cursor: "pointer", color: "#7aa2f7", padding: "0 4px" },
+// Charcoal + Catppuccin Mocha accents — matches electron/renderer/styles.css.
+const MONO = "'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace"
+const appTheme = EditorView.theme({
+  "&": { color: "#cdd6f4", backgroundColor: "#1e1f24", height: "100%" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-content": { fontFamily: MONO, fontSize: "12.5px", fontVariantLigatures: "none", caretColor: "#cdd6f4" },
+  ".cm-scroller": { fontFamily: MONO, lineHeight: "1.55" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#cdd6f4" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "#3b3d4d" },
+  ".cm-gutters": { backgroundColor: "#1e1f24", color: "#585b70", border: "none" },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 6px 0 14px" },
+  ".cm-activeLine": { backgroundColor: "rgba(36,37,44,0.7)" },
+  ".cm-activeLineGutter": { backgroundColor: "#24252c", color: "#a6adc8" },
+  ".cm-foldGutter .cm-gutterElement": { cursor: "pointer", color: "#6c7086", padding: "0 4px" },
+  ".cm-foldGutter .cm-gutterElement:hover": { color: "#89b4fa" },
   ".cm-foldPlaceholder": {
-    backgroundColor: "#2a3450", color: "#c8d3f5", border: "none",
-    borderRadius: "4px", padding: "0 4px", margin: "0 2px",
+    backgroundColor: "#2c2d36", color: "#a6adc8", border: "none",
+    borderRadius: "0", padding: "0 6px", margin: "0 2px",
   },
-  ".cm-find": { backgroundColor: "#e0af68", color: "#0b0f1a" },
+  "&.cm-focused .cm-matchingBracket, .cm-matchingBracket": { backgroundColor: "#393a46", color: "#cdd6f4" },
+  ".cm-find": { backgroundColor: "#f9e2af", color: "#1e1f24" },
   ".cm-find span": { color: "inherit" },               // syntax colours are unreadable on the mark
-  ".cm-find.cm-find-active": { backgroundColor: "#ff9e64", outline: "2px solid #ff9e64" },
+  ".cm-find.cm-find-active": { backgroundColor: "#fab387", outline: "2px solid #fab387" },
 }, { dark: true })
 
-const tokyoHighlight = HighlightStyle.define([
-  { tag: t.propertyName, color: "#7aa2f7" },                       // JSON keys
-  { tag: t.string, color: "#9ece6a" },
-  { tag: t.number, color: "#ff9e64" },
-  { tag: [t.bool, t.null], color: "#bb9af7" },
-  { tag: [t.separator, t.punctuation, t.brace, t.squareBracket], color: "#828bb8" },
+const appHighlight = HighlightStyle.define([
+  { tag: t.propertyName, color: "#89b4fa" },                       // JSON keys
+  { tag: t.string, color: "#a6e3a1" },
+  { tag: t.number, color: "#fab387" },
+  { tag: [t.bool, t.null], color: "#cba6f7" },
+  { tag: [t.separator, t.punctuation, t.brace, t.squareBracket], color: "#7f849c" },
 ])
 
 const base = [
   json(),
-  syntaxHighlighting(tokyoHighlight),
+  syntaxHighlighting(appHighlight),
   bracketMatching(),
   codeFolding(),
   foldGutter(),
   keymap.of(foldKeymap),
-  tokyoTheme,
+  appTheme,
 ]
 
 // Find marks, supplied externally (offsets computed by app.js from the live text).

@@ -5,13 +5,36 @@ const fs = require('fs')
 const PORT = process.env.GODYNAMO_BRIDGE_PORT
 const TOKEN = process.env.GODYNAMO_BRIDGE_TOKEN
 
+const BACKGROUND = '#1e1f24' // --bg in renderer/styles.css
+
+// Windows and macOS drop the native title bar: the renderer draws its own title strip
+// (the drag region) and the system only overlays the window controls on it. Elsewhere
+// the native frame stays and the strip is just a header.
+function chromeOptions() {
+  if (process.platform === 'win32') {
+    return {
+      titleBarStyle: 'hidden',
+      // height matches --tb in renderer/styles.css
+      titleBarOverlay: { color: BACKGROUND, symbolColor: '#a6adc8', height: 36 },
+    }
+  }
+  if (process.platform === 'darwin') {
+    return { titleBarStyle: 'hidden', titleBarOverlay: { height: 36 } }
+  }
+  return {}
+}
+
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: 1280,
+    height: 820,
+    minWidth: 760,
+    minHeight: 480,
     title: 'GoDynamo',
     icon: path.join(__dirname, 'icon.ico'),
-    backgroundColor: '#0b0f1a',
+    backgroundColor: BACKGROUND,
+    autoHideMenuBar: true,
+    ...chromeOptions(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

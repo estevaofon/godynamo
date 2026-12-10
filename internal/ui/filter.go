@@ -371,7 +371,7 @@ func (f *FilterBuilder) renderOperatorDropdown(current FilterOperator) string {
 	b.WriteString("    ")
 
 	dropdown := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(lipgloss.NormalBorder()).
 		BorderForeground(ColorPrimary).
 		Padding(0, 1)
 

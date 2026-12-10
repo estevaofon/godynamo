@@ -1619,7 +1619,7 @@ func (m Model) viewSelectRegion() string {
 
 	// Region list
 	listStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(lipgloss.NormalBorder()).
 		BorderForeground(ui.ColorPrimary).
 		Padding(1, 2).
 		Width(50)
@@ -1684,7 +1684,7 @@ func (m Model) viewTables() string {
 		if m.regionDropdownOpen {
 			b.WriteString("\n")
 			dropdownStyle := lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
+				Border(lipgloss.NormalBorder()).
 				BorderForeground(ui.ColorPrimary).
 				Padding(0, 1)
 
@@ -1714,7 +1714,7 @@ func (m Model) viewTables() string {
 	searchContent := m.tableFilter
 
 	searchBoxStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(lipgloss.NormalBorder()).
 		Padding(0, 1).
 		Width(45)
 
@@ -1745,7 +1745,7 @@ func (m Model) viewTables() string {
 
 	// Table list with fuzzy highlighting
 	listStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(lipgloss.NormalBorder()).
 		BorderForeground(ui.ColorPrimary).
 		Padding(1, 2).
 		Width(m.width - 6).
@@ -2198,7 +2198,7 @@ func (m Model) viewSchema() string {
 
 	// JSON content in viewport
 	schemaStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(lipgloss.NormalBorder()).
 		BorderForeground(ui.ColorPrimary).
 		Padding(0, 1).
 		Width(m.width - 10).

@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const {
   findMatches, stepMatch, matchLabel, buildItemTemplate, detailActions, keepMatch, saveEnabled,
+  statusKind, tabPhase, mergePhase, tabStateLabel, cellKind,
 } = require('./helpers.js')
 
 test('stepMatch: next advances and wraps to the first match', () => {
@@ -114,4 +115,81 @@ test('saveEnabled: nothing can be saved while a request is in flight', () => {
 test('saveEnabled: the schema can never be saved', () => {
   assert.equal(saveEnabled('schema', '{}', '{"x":1}', false), false)
   assert.equal(saveEnabled(undefined, '{}', '{"x":1}', false), false)
+})
+
+const tabOf = (over) => Object.assign({ pending: 0, loaded: true, status: '', items: [], cursor: '' }, over)
+
+test('statusKind: loading and fetching texts are busy', () => {
+  assert.equal(statusKind('loading…'), 'busy')
+  assert.equal(statusKind('Loading…'), 'busy')
+  assert.equal(statusKind('fetching…'), 'busy')
+})
+
+test('statusKind: errors and failed actions are errors', () => {
+  assert.equal(statusKind('Error: ResourceNotFoundException'), 'error')
+  assert.equal(statusKind('Save failed: boom'), 'error')
+  assert.equal(statusKind('Delete failed: boom'), 'error')
+  assert.equal(statusKind('Export failed: disk full'), 'error')
+})
+
+test('statusKind: an ordinary summary or no text is neither', () => {
+  assert.equal(statusKind('500 returned · more available'), '')
+  assert.equal(statusKind(''), '')
+  assert.equal(statusKind(undefined), '')
+})
+
+test('tabPhase: a request in flight is working, even after an earlier error', () => {
+  assert.equal(tabPhase(tabOf({ pending: 1 })), 'working')
+  assert.equal(tabPhase(tabOf({ pending: 1, status: 'Error: boom' })), 'working')
+})
+
+test('tabPhase: a tab still loading its schema is working', () => {
+  assert.equal(tabPhase(tabOf({ loaded: false, status: 'loading…' })), 'working')
+  assert.equal(tabPhase(tabOf({ loaded: false })), 'working')
+})
+
+test('tabPhase: a failed request is an error, loaded or not', () => {
+  assert.equal(tabPhase(tabOf({ loaded: false, status: 'Error: boom' })), 'error')
+  assert.equal(tabPhase(tabOf({ status: 'Save failed: boom' })), 'error')
+})
+
+test('tabPhase: a loaded tab at rest is idle', () => {
+  assert.equal(tabPhase(tabOf({ status: '3 returned' })), 'idle')
+})
+
+test('mergePhase: keeps the more urgent phase', () => {
+  assert.equal(mergePhase(undefined, 'idle'), 'idle')
+  assert.equal(mergePhase('idle', 'working'), 'working')
+  assert.equal(mergePhase('working', 'idle'), 'working')
+  assert.equal(mergePhase('working', 'error'), 'error')
+  assert.equal(mergePhase('error', 'working'), 'error')
+})
+
+test('tabStateLabel: counts rows and flags more pages with +', () => {
+  assert.equal(tabStateLabel(tabOf({ items: [1, 2, 3] })), '3 rows')
+  assert.equal(tabStateLabel(tabOf({ items: [1] })), '1 row')
+  assert.equal(tabStateLabel(tabOf({ items: [] })), '0 rows')
+  assert.equal(tabStateLabel(tabOf({ items: [1, 2], cursor: 'abc' })), '2+ rows')
+  assert.equal(tabStateLabel(tabOf({ items: [1], cursor: 'abc' })), '1+ rows')
+})
+
+test('tabStateLabel: names what a busy or failed tab is doing', () => {
+  assert.equal(tabStateLabel(tabOf({ loaded: false, status: 'loading…' })), 'loading')
+  assert.equal(tabStateLabel(tabOf({ pending: 1, items: [1] })), 'fetching')
+  assert.equal(tabStateLabel(tabOf({ status: 'Error: boom' })), 'error')
+})
+
+test('cellKind: numbers, booleans and structured values get a kind', () => {
+  assert.equal(cellKind(42), 'num')
+  assert.equal(cellKind(0), 'num')
+  assert.equal(cellKind(false), 'bool')
+  assert.equal(cellKind({ a: 1 }), 'obj')
+  assert.equal(cellKind(['a']), 'obj')
+})
+
+test('cellKind: text and missing values have none', () => {
+  assert.equal(cellKind('42'), '')
+  assert.equal(cellKind(''), '')
+  assert.equal(cellKind(null), '')
+  assert.equal(cellKind(undefined), '')
 })

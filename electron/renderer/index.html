@@ -8,117 +8,167 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Window title strip: the drag region when the native title bar is hidden. -->
+  <header id="titlebar">
+    <span class="brand"><span class="brand-mark"></span>godynamo</span>
+    <span id="crumbs"></span>
+  </header>
+
   <section id="main-screen" class="screen">
     <aside id="sidebar">
+      <div class="side-head">profile</div>
       <div id="profile-row">
-        <select id="profile-select"></select>
+        <select id="profile-select" title="AWS profile"></select>
         <button id="refresh-btn" title="Refresh regions">⟳</button>
       </div>
-      <button id="create-table-btn">+ New table</button>
-      <input type="text" id="table-filter" placeholder="Filter tables…" />
+
+      <div class="side-head">tables<span id="table-count" class="side-count"></span></div>
+      <label class="prompt-field">
+        <span class="prompt-glyph">/</span>
+        <input type="text" id="table-filter" placeholder="filter tables" autocomplete="off" spellcheck="false" />
+      </label>
       <div id="sidebar-msg" class="sidebar-msg hidden"></div>
       <ul id="table-list"></ul>
+      <button id="create-table-btn" class="side-link">+ new table</button>
+
+      <div id="open-section" class="hidden">
+        <div class="side-head">open</div>
+        <ul id="open-list"></ul>
+      </div>
     </aside>
+
     <main id="content">
       <div id="tab-bar"></div>
-      <header id="toolbar">
-        <span id="current-table"></span>
-        <button id="new-item-btn" disabled>New item</button>
-        <button id="filter-btn" disabled>Filter</button>
-        <button id="schema-btn" disabled>Schema</button>
-        <button id="export-json" disabled>Export JSON</button>
-        <button id="export-csv" disabled>Export CSV</button>
-        <label id="pagesize-label">Page size
-          <select id="page-size">
-            <option>50</option>
-            <option>100</option>
-            <option>300</option>
-            <option selected>500</option>
-            <option>1000</option>
-          </select>
-        </label>
-        <button id="more-btn" disabled>Resume fetching</button>
-        <span id="mode-badge"></span>
-        <span id="status"></span>
-      </header>
-      <section id="filter-panel" class="hidden">
-        <div id="filter-rows"></div>
-        <div id="filter-actions">
-          <button id="filter-add">+ Condition</button>
-          <button id="filter-apply">Apply</button>
-          <button id="filter-clear">Clear</button>
+      <div id="pane" class="is-empty">
+        <header id="toolbar">
+          <button id="new-item-btn" disabled>new item</button>
+          <button id="filter-btn" disabled>filter<span id="filter-count"></span></button>
+          <button id="schema-btn" disabled>schema</button>
+          <span class="gap"></span>
+          <button id="export-json" disabled>export json</button>
+          <button id="export-csv" disabled>export csv</button>
+        </header>
+        <section id="filter-panel" class="hidden">
+          <div id="filter-rows"></div>
+          <div id="filter-actions">
+            <button id="filter-add">+ condition</button>
+            <span class="gap"></span>
+            <button id="filter-clear">clear</button>
+            <button id="filter-apply" class="primary"><kbd>↵</kbd> apply</button>
+          </div>
+          <div id="filter-strategy" class="hidden"></div>
+        </section>
+        <div id="grid-wrap">
+          <table id="grid"><thead></thead><tbody></tbody></table>
         </div>
-        <div id="filter-strategy" class="hidden"></div>
-      </section>
-      <div id="grid-wrap">
-        <table id="grid"><thead></thead><tbody></tbody></table>
+        <div id="content-empty" class="hidden">
+          <div class="empty-card">
+            <div class="empty-brand"><span class="brand-mark"></span>godynamo</div>
+            <p class="empty-lead">Select a table to open it in a tab.</p>
+            <ul class="empty-hints">
+              <li><kbd>click</kbd><span>open a table, or jump to its tab</span></li>
+              <li><kbd>right-click</kbd><span>open the same table in a new tab</span></li>
+              <li><kbd>alt+1…9</kbd><span>switch between open tabs</span></li>
+              <li><kbd>ctrl+f</kbd><span>find inside an item</span></li>
+            </ul>
+          </div>
+        </div>
+        <footer id="statusline">
+          <span id="status-path"></span>
+          <span id="mode-badge"></span>
+          <span id="status"></span>
+          <span class="gap"></span>
+          <label id="pagesize-label">page size
+            <select id="page-size">
+              <option>50</option>
+              <option>100</option>
+              <option>300</option>
+              <option selected>500</option>
+              <option>1000</option>
+            </select>
+          </label>
+          <button id="more-btn" disabled>resume fetching</button>
+        </footer>
       </div>
-      <div id="content-empty" class="hidden">Select a table to open it in a tab.</div>
     </main>
   </section>
 
-  <div id="detail" class="hidden">
-    <div class="detail-card">
+  <div id="detail" class="overlay hidden">
+    <div class="detail-card window">
+      <span id="detail-title" class="window-title"></span>
       <header>
-        <span id="detail-title"></span>
-        <input type="text" id="detail-search" placeholder="Find…" autocomplete="off" />
+        <label class="prompt-field">
+          <span class="prompt-glyph">/</span>
+          <input type="text" id="detail-search" placeholder="find" autocomplete="off" spellcheck="false" />
+        </label>
         <span id="detail-matches"></span>
         <button id="detail-prev" class="find-nav" title="Previous match (Shift+Enter)" disabled>▲</button>
         <button id="detail-next" class="find-nav" title="Next match (Enter)" disabled>▼</button>
-        <button id="detail-copy">Copy</button>
-        <button id="detail-delete" class="hidden">Delete</button>
-        <button id="detail-save" class="hidden">Save</button>
-        <button id="detail-close">✕</button>
+        <span class="gap"></span>
+        <button id="detail-copy">copy</button>
+        <button id="detail-delete" class="danger hidden">delete</button>
+        <button id="detail-save" class="primary hidden"><kbd>ctrl+s</kbd> save</button>
+        <button id="detail-close"><kbd>esc</kbd> close</button>
       </header>
       <div id="detail-body"></div>
       <p id="detail-error" class="error"></p>
     </div>
   </div>
 
-  <div id="createtable" class="hidden">
-    <div class="modal-card">
-      <header>
-        <span>Create table</span>
-        <button id="ct-close">✕</button>
-      </header>
+  <div id="createtable" class="overlay hidden">
+    <div class="modal-card window">
+      <span class="window-title">create table</span>
       <div class="ct-form">
-        <label>Table name <input type="text" id="ct-name" /></label>
-        <label>Region
-          <select id="ct-region"></select>
-        </label>
-        <label>Partition key <input type="text" id="ct-pk" /></label>
-        <label>Partition key type
-          <select id="ct-pktype"><option>S</option><option>N</option><option>B</option></select>
-        </label>
-        <label>Sort key (optional) <input type="text" id="ct-sk" /></label>
-        <label>Sort key type
-          <select id="ct-sktype"><option>S</option><option>N</option><option>B</option></select>
-        </label>
-        <label>Billing mode
+        <label for="ct-name">table name</label>
+        <div class="ct-field"><input type="text" id="ct-name" autocomplete="off" spellcheck="false" /></div>
+
+        <label for="ct-region">region</label>
+        <div class="ct-field"><select id="ct-region"></select></div>
+
+        <label for="ct-pk">partition key</label>
+        <div class="ct-field">
+          <input type="text" id="ct-pk" autocomplete="off" spellcheck="false" />
+          <select id="ct-pktype" title="Partition key type"><option>S</option><option>N</option><option>B</option></select>
+        </div>
+
+        <label for="ct-sk">sort key <span class="optional">optional</span></label>
+        <div class="ct-field">
+          <input type="text" id="ct-sk" autocomplete="off" spellcheck="false" />
+          <select id="ct-sktype" title="Sort key type"><option>S</option><option>N</option><option>B</option></select>
+        </div>
+
+        <label for="ct-billing">billing mode</label>
+        <div class="ct-field">
           <select id="ct-billing"><option>PAY_PER_REQUEST</option><option>PROVISIONED</option></select>
-        </label>
-        <label>Read capacity <input type="number" id="ct-rcu" value="5" /></label>
-        <label>Write capacity <input type="number" id="ct-wcu" value="5" /></label>
+        </div>
+
+        <label for="ct-rcu" class="ct-capacity">read capacity</label>
+        <div class="ct-field ct-capacity"><input type="number" id="ct-rcu" value="5" min="1" /></div>
+
+        <label for="ct-wcu" class="ct-capacity">write capacity</label>
+        <div class="ct-field ct-capacity"><input type="number" id="ct-wcu" value="5" min="1" /></div>
       </div>
       <p id="ct-error" class="error"></p>
       <div class="modal-actions">
-        <button id="ct-create">Create</button>
+        <button id="ct-close"><kbd>esc</kbd> cancel</button>
+        <button id="ct-create" class="primary"><kbd>↵</kbd> create</button>
       </div>
     </div>
   </div>
 
-  <div id="confirm" class="hidden">
-    <div class="modal-card small">
+  <div id="confirm" class="overlay hidden">
+    <div class="modal-card small window danger">
+      <span class="window-title">delete item</span>
       <p id="confirm-text"></p>
       <div class="modal-actions">
-        <button id="confirm-no">Cancel</button>
-        <button id="confirm-yes">Delete</button>
+        <button id="confirm-no"><kbd>esc</kbd> cancel</button>
+        <button id="confirm-yes" class="danger solid">delete</button>
       </div>
     </div>
   </div>
 
   <div id="ctx-menu" class="hidden">
-    <button id="ctx-open-new">Open in new tab</button>
+    <button id="ctx-open-new">open in new tab</button>
   </div>
 
   <datalist id="attr-suggestions"></datalist>

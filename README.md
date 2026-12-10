@@ -45,7 +45,7 @@ https://github.com/user-attachments/assets/e53d2026-f4e7-4976-bf72-fa64edf743a1
 - **CSV format** - for spreadsheets
 
 ### 🎨 User Experience
-- **Cyberpunk theme** - beautiful terminal aesthetics
+- **Dark terminal look** - one calm charcoal palette shared by the desktop GUI and the terminal UI
 - **Keyboard-first** - efficient navigation
 - **Unicode support** - works with accented characters
 - **SSH friendly** - works on remote servers
@@ -106,6 +106,19 @@ once you change something); closing the window discards your edits.
 Item JSON renders with **syntax highlighting** and **collapsible `{…}` / `[…]` blocks**
 (CodeMirror 6): fold a sub-object to skim a large record, or fold then
 select-and-delete a whole sub-tree in one move.
+
+The interface is dark and terminal-flavoured: monospace throughout, thin bordered
+panes, and colour kept for state. Every open table carries a **state dot** — yellow
+while it loads or fetches a page, red when its last request failed, green at rest —
+on its tab, in the table list and in the **open** list at the foot of the sidebar.
+
+| Key | Action |
+| --- | --- |
+| `Alt+1` … `Alt+9` | Switch to that tab |
+| `Ctrl+F` | Find inside the open item (`Enter` / `Shift+Enter` or `F3` to step) |
+| `Ctrl+S` | Save the open item (only once it was edited) |
+| `Esc` | Close the top-most window; over unsaved edits it asks for a second `Esc` |
+| `Enter` | Apply the filter / create the table, from a field of that form |
 
 ### Setup (automatic on first run)
 

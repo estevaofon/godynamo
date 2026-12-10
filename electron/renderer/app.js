@@ -7,17 +7,17 @@ const AWS_REGIONS = [
 ]
 
 const OPERATORS = [
-  { op: 'eq', label: '= Equals' },
-  { op: 'ne', label: '≠ Not Equals' },
-  { op: 'gt', label: '> Greater Than' },
-  { op: 'lt', label: '< Less Than' },
-  { op: 'ge', label: '≥ Greater or Equal' },
-  { op: 'le', label: '≤ Less or Equal' },
-  { op: 'contains', label: '∋ Contains' },
-  { op: 'not_contains', label: '∌ Not Contains' },
-  { op: 'begins_with', label: '^ Begins With' },
-  { op: 'exists', label: '∃ Exists' },
-  { op: 'not_exists', label: '∄ Not Exists' },
+  { op: 'eq', label: '= equals' },
+  { op: 'ne', label: '≠ not equals' },
+  { op: 'gt', label: '> greater than' },
+  { op: 'lt', label: '< less than' },
+  { op: 'ge', label: '≥ greater or equal' },
+  { op: 'le', label: '≤ less or equal' },
+  { op: 'contains', label: '∋ contains' },
+  { op: 'not_contains', label: '∌ not contains' },
+  { op: 'begins_with', label: '^ begins with' },
+  { op: 'exists', label: '∃ exists' },
+  { op: 'not_exists', label: '∄ not exists' },
 ]
 
 const VALUE_OPS = new Set(['eq', 'ne', 'gt', 'lt', 'ge', 'le', 'contains', 'not_contains', 'begins_with'])
@@ -28,10 +28,10 @@ let state = null // alias to the active tab object, or null when no tab is open
 function newTab(name, region) {
   return {
     id: conn.nextId++, currentTable: name, region,
-    loaded: false, status: '', scrollTop: 0, filterOpen: false,
+    loaded: false, status: '', pending: 0, scrollTop: 0, filterOpen: false,
     keys: { partition: '', sort: '' }, indexes: [], schemaRaw: '',
     cursor: '', items: [], rendered: [],
-    conditions: [], filterActive: false, mode: '', scanned: 0,
+    conditions: [], filterActive: false, filterCount: 0, mode: '', scanned: 0,
     strategy: { mode: '', index: '' }, override: { mode: 'auto', index: '' },
     sort: { column: null, dir: 'asc' },
   }
@@ -42,9 +42,11 @@ function showEmptyState() {
   show($('content-empty'))
   hide($('filter-panel'))
   hide($('filter-strategy'))
-  $('status').textContent = ''
+  $('pane').classList.add('is-empty')
+  $('statusline').classList.remove('busy')
+  setStatus('')
   $('mode-badge').textContent = ''
-  $('current-table').textContent = ''
+  renderCrumbs()
   ;['schema-btn', 'filter-btn', 'new-item-btn', 'export-json', 'export-csv', 'more-btn']
     .forEach((id) => { $(id).disabled = true })
 }
@@ -54,6 +56,51 @@ function syncToolbar() {
   ;['schema-btn', 'filter-btn', 'new-item-btn', 'export-json', 'export-csv']
     .forEach((id) => { $(id).disabled = !ready })
   $('more-btn').disabled = !(state && state.cursor)
+  // The filter button shows whether its panel is open and how many conditions are applied.
+  $('filter-btn').classList.toggle('on', !!(state && state.filterOpen))
+  $('filter-count').textContent = state && state.filterCount ? String(state.filterCount) : ''
+}
+
+// Small DOM builder: el('span', 'name', 'users').
+function el(tag, className, text) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+// Status line text; failures are painted as errors.
+function setStatus(text) {
+  const s = $('status')
+  s.textContent = text
+  s.classList.toggle('is-error', statusKind(text) === 'error')
+}
+
+// Where we are: profile › region › table in the title strip and the window title,
+// region › table at the start of the status line.
+function renderCrumbs() {
+  const crumbs = $('crumbs')
+  const path = $('status-path')
+  crumbs.innerHTML = ''
+  path.innerHTML = ''
+  if (conn.profile) crumbs.appendChild(el('span', 'crumb-profile', conn.profile))
+  if (!state) { document.title = 'GoDynamo'; return }
+  crumbs.appendChild(el('span', 'crumb-sep', '›'))
+  crumbs.appendChild(el('span', 'crumb-region', state.region))
+  crumbs.appendChild(el('span', 'crumb-sep', '›'))
+  crumbs.appendChild(el('span', 'crumb-table', state.currentTable))
+  path.appendChild(el('span', 'seg-region', state.region))
+  path.appendChild(el('span', 'seg-sep', '›'))
+  path.appendChild(el('span', 'seg-table', state.currentTable))
+  document.title = state.currentTable + ' · ' + state.region + ' — GoDynamo'
+}
+
+// A tab started or finished a request: repaint everything that shows its state dot.
+function paintTabState(tab) {
+  if (!conn.tabs.includes(tab)) return
+  renderTabs()
+  if ($('sidebar-msg').classList.contains('hidden')) renderSidebar()
+  if (tab.id === conn.activeId) $('statusline').classList.toggle('busy', tabPhase(tab) === 'working')
 }
 
 let ctxTarget = null
@@ -71,22 +118,43 @@ function hideContextMenu() { hide($('ctx-menu')) }
 function renderTabs() {
   const bar = $('tab-bar')
   bar.innerHTML = ''
-  conn.tabs.forEach((t) => {
-    const el = document.createElement('div')
-    el.className = 'tab' + (t.id === conn.activeId ? ' active' : '')
-    const label = document.createElement('span')
-    label.className = 'tab-label'
-    label.textContent = t.currentTable
-    el.title = t.currentTable + ' · ' + t.region
-    el.appendChild(label)
-    const close = document.createElement('button')
-    close.className = 'tab-close'
-    close.textContent = '✕'
+  conn.tabs.forEach((t, i) => {
+    const tabEl = el('div', 'tab' + (t.id === conn.activeId ? ' active' : ''))
+    tabEl.title = t.currentTable + ' · ' + t.region
+    tabEl.appendChild(el('span', 'tab-num', String(i + 1)))
+    tabEl.appendChild(el('span', 'tab-label', t.currentTable))
+    const phase = tabPhase(t)
+    if (phase !== 'idle') tabEl.appendChild(el('span', 'dot ' + phase))
+    const close = el('button', 'tab-close', '✕')
     close.title = 'Close tab'
     close.addEventListener('click', (e) => { e.stopPropagation(); closeTab(t.id) })
-    el.appendChild(close)
-    el.addEventListener('click', () => activate(t.id))
-    bar.appendChild(el)
+    tabEl.appendChild(close)
+    tabEl.addEventListener('click', () => activate(t.id))
+    bar.appendChild(tabEl)
+  })
+  const active = bar.querySelector('.tab.active')
+  if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  renderOpenList()
+}
+
+const PHASE_ICON = { idle: '✓', working: '⋮', error: '!' }
+
+// The "open" list at the bottom of the sidebar: every tab with its state, in tab order.
+function renderOpenList() {
+  const ul = $('open-list')
+  ul.innerHTML = ''
+  if (conn.tabs.length === 0) { hide($('open-section')); return }
+  show($('open-section'))
+  conn.tabs.forEach((t, i) => {
+    const phase = tabPhase(t)
+    const li = el('li', t.id === conn.activeId ? 'active' : '')
+    li.title = t.currentTable + ' · ' + t.region
+    li.appendChild(el('span', 'num', String(i + 1)))
+    li.appendChild(el('span', 'state-icon ' + phase, PHASE_ICON[phase]))
+    li.appendChild(el('span', 'name', t.currentTable))
+    li.appendChild(el('span', 'state', tabStateLabel(t)))
+    li.addEventListener('click', () => activate(t.id))
+    ul.appendChild(li)
   })
 }
 
@@ -110,6 +178,9 @@ function activate(id) {
   if (!state) { showEmptyState(); renderTabs(); renderSidebar(); return }
   show($('grid-wrap'))
   hide($('content-empty'))
+  $('pane').classList.remove('is-empty')
+  $('statusline').classList.toggle('busy', tabPhase(state) === 'working')
+  renderCrumbs()
   renderTabs()
   renderSidebar()
   renderFilterRows()
@@ -123,13 +194,14 @@ function activate(id) {
     updateStatus()
   } else {
     $('mode-badge').textContent = ''
-    $('status').textContent = state.status || 'Loading…'
+    setStatus(state.status || 'loading…')
   }
 }
 
 async function loadTab(tab) {
-  tab.status = 'Loading…'
-  if (tab.id === conn.activeId) $('status').textContent = tab.status
+  tab.status = 'loading…'
+  if (tab.id === conn.activeId) setStatus(tab.status)
+  paintTabState(tab)
   try {
     const schema = await window.api.schema(tab.currentTable, tab.region)
     const info = schema.info || {}
@@ -141,7 +213,8 @@ async function loadTab(tab) {
     await loadPage(tab, true)
   } catch (err) {
     tab.status = 'Error: ' + err.message
-    if (tab.id === conn.activeId) $('status').textContent = tab.status
+    if (tab.id === conn.activeId) setStatus(tab.status)
+    paintTabState(tab)
   }
 }
 
@@ -186,10 +259,12 @@ function renderProfileSelect(selected) {
   })
 }
 
-function showSidebarMessage(text) {
+function showSidebarMessage(text, busy) {
   $('table-list').innerHTML = ''
+  $('table-count').textContent = ''
   const m = $('sidebar-msg')
   m.textContent = text
+  m.classList.toggle('busy', !!busy)
   show(m)
 }
 
@@ -213,6 +288,7 @@ async function init() {
 
 async function discoverInto(profile, resetTabs) {
   conn.profile = profile
+  renderCrumbs()
   if (resetTabs) {
     conn.tabs = []
     conn.activeId = null
@@ -221,7 +297,7 @@ async function discoverInto(profile, resetTabs) {
     showEmptyState(); renderTabs()
   }
   const wasExpanded = new Set(conn.regions.filter((r) => r.expanded).map((r) => r.region))
-  showSidebarMessage('Discovering regions…')
+  showSidebarMessage('discovering regions…', true)
   try {
     const data = await window.api.discover(profile)
     conn.regions = (data.regions || []).map((r) => ({
@@ -247,26 +323,39 @@ function renderSidebar() {
   ul.innerHTML = ''
   const sep = ' '
   const activeKey = state ? state.region + sep + state.currentTable : null
-  const openKeys = new Set(conn.tabs.map((t) => t.region + sep + t.currentTable))
+  // Open tables carry the state dot of their tab (the most urgent one, if several).
+  const openPhase = new Map()
+  conn.tabs.forEach((t) => {
+    const key = t.region + sep + t.currentTable
+    openPhase.set(key, mergePhase(openPhase.get(key), tabPhase(t)))
+  })
+  let total = 0
+  let shown = 0
   conn.regions.forEach((rg) => {
+    total += rg.tables.length
     const matches = rg.tables.filter((t) => t.toLowerCase().includes(filter))
+    shown += matches.length
     if (filter && matches.length === 0) return
     const expanded = rg.expanded || (filter !== '' && matches.length > 0)
 
-    const head = document.createElement('li')
-    head.className = 'region-head'
-    head.textContent = (expanded ? '▾ ' : '▸ ') + rg.region + ' (' + rg.tables.length + ')'
+    const head = el('li', 'region-head' + (expanded ? ' expanded' : ''))
+    head.appendChild(el('span', 'chev', expanded ? '▾' : '▸'))
+    head.appendChild(el('span', 'name', rg.region))
+    head.appendChild(el('span', 'count', String(rg.tables.length)))
     head.addEventListener('click', () => { rg.expanded = !expanded; renderSidebar() })
     ul.appendChild(head)
     if (!expanded) return
 
     matches.forEach((t) => {
-      const li = document.createElement('li')
-      li.className = 'table-row'
+      const li = el('li', 'table-row')
       const key = rg.region + sep + t
       if (key === activeKey) li.classList.add('active')
-      if (openKeys.has(key)) li.classList.add('open')
-      li.textContent = t
+      li.title = t
+      li.appendChild(el('span', 'name', t))
+      if (openPhase.has(key)) {
+        li.classList.add('open')
+        li.appendChild(el('span', 'dot ' + openPhase.get(key)))
+      }
       li.addEventListener('click', () => openTable(t, rg.region))
       li.addEventListener('contextmenu', (e) => {
         e.preventDefault()
@@ -275,6 +364,8 @@ function renderSidebar() {
       ul.appendChild(li)
     })
   })
+  $('table-count').textContent = filter ? shown + '/' + total : String(total)
+  if (filter && shown === 0) ul.appendChild(el('li', 'muted', 'no table matches'))
 }
 
 function pageSize() {
@@ -289,6 +380,9 @@ function activeConditions(tab) {
 
 async function loadPage(tab, reset) {
   const cursor = reset ? '' : tab.cursor
+  let inFlight = true                                  // this call's share of tab.pending
+  tab.pending++
+  paintTabState(tab)
   try {
     let data
     if (tab.filterActive) {
@@ -304,6 +398,8 @@ async function loadPage(tab, reset) {
       data = await window.api.scan(tab.currentTable, tab.region, cursor, pageSize())
       tab.mode = ''
     }
+    tab.pending--
+    inFlight = false
     if (reset) {
       tab.items = []
       tab.scanned = 0
@@ -311,6 +407,7 @@ async function loadPage(tab, reset) {
     tab.items = tab.items.concat(data.items || [])
     tab.cursor = data.cursor || ''
     if (tab.filterActive) tab.scanned += data.scannedCount || 0
+    tab.status = statusText(tab)
     if (tab.id === conn.activeId) {
       syncToolbar()
       updateStatus()
@@ -319,22 +416,27 @@ async function loadPage(tab, reset) {
       updateAttrSuggestions()
     }
   } catch (err) {
+    if (inFlight) tab.pending--
     tab.status = 'Error: ' + err.message
-    if (tab.id === conn.activeId) { $('status').textContent = tab.status; syncToolbar() }
+    if (tab.id === conn.activeId) { setStatus(tab.status); syncToolbar() }
   }
+  paintTabState(tab)
+}
+
+// Summary of what a tab holds: '500 returned · scanned 1200 · more available'.
+function statusText(tab) {
+  let s = `${tab.items.length} returned`
+  if (tab.filterActive) s += ` · scanned ${tab.scanned}`
+  if (tab.cursor) s += ' · more available'
+  return s
 }
 
 function updateStatus() {
-  let s = `${state.items.length} returned`
-  if (state.filterActive) {
-    s += ` · scanned ${state.scanned}`
-    $('mode-badge').textContent = state.mode ? state.mode.toUpperCase() : ''
-  } else {
-    $('mode-badge').textContent = ''
-  }
-  if (state.cursor) s += ' · more available'
-  state.status = s
-  $('status').textContent = s
+  const badge = $('mode-badge')
+  badge.textContent = state.filterActive && state.mode ? state.mode.toUpperCase() : ''
+  badge.dataset.mode = state.mode || ''
+  state.status = statusText(state)
+  setStatus(state.status)
 }
 
 function renderFilterRows() {
@@ -374,6 +476,7 @@ function renderFilterRows() {
     const rm = document.createElement('button')
     rm.textContent = '✕'
     rm.className = 'filter-remove'
+    rm.title = 'Remove condition'
     rm.addEventListener('click', () => removeCondition(i))
 
     row.appendChild(nameIn)
@@ -404,10 +507,12 @@ function toggleFilter() {
     hide(panel)
     state.filterOpen = false
   }
+  syncToolbar()
 }
 
 async function applyFilter() {
-  state.filterActive = activeConditions(state).length > 0
+  state.filterCount = activeConditions(state).length  // as applied, not as being edited
+  state.filterActive = state.filterCount > 0
   state.override = { mode: 'auto', index: '' }
   state.cursor = ''
   await loadPage(state, true)
@@ -416,6 +521,7 @@ async function applyFilter() {
 async function clearFilter() {
   state.conditions = []
   state.filterActive = false
+  state.filterCount = 0
   state.override = { mode: 'auto', index: '' }
   renderFilterRows()
   hide($('filter-strategy'))
@@ -535,14 +641,16 @@ function renderStrategyBar() {
   }
   bar.innerHTML = ''
   const target = strategyTarget()
-  const label = document.createElement('span')
-  label.className = 'strategy-label'
-  let text = 'Strategy: '
-  if (target.kind === 'scan') text += 'SCAN'
-  else if (target.kind === 'gsi') text += 'QUERY · index: ' + target.name
-  else text += 'QUERY · table'
-  if (state.override.mode === 'auto') text += ' (auto)'
-  label.textContent = text
+  const label = el('span', 'strategy-label')
+  label.appendChild(el('span', '', 'strategy'))
+  if (target.kind === 'scan') {
+    label.appendChild(el('span', 'v scan', 'SCAN'))
+  } else {
+    label.appendChild(el('span', 'v query', 'QUERY'))
+    label.appendChild(el('span', '', target.kind === 'gsi' ? 'index' : 'on'))
+    label.appendChild(el('span', 'v', target.kind === 'gsi' ? target.name : 'table'))
+  }
+  if (state.override.mode === 'auto') label.appendChild(el('span', '', '(auto)'))
   bar.appendChild(label)
 
   const addBtn = (caption, override) => {
@@ -559,14 +667,14 @@ function renderStrategyBar() {
 
   viableIndexes().forEach((ix) => {
     if (ix.kind === 'gsi' && target.name !== ix.name) {
-      addBtn('Use ' + ix.name + ' instead', { mode: 'query', index: ix.name })
+      addBtn('use ' + ix.name + ' instead', { mode: 'query', index: ix.name })
     }
     if (ix.kind === 'table' && target.kind !== 'table') {
-      addBtn('Use Table instead', { mode: 'query', index: '' })
+      addBtn('use table instead', { mode: 'query', index: '' })
     }
   })
   if (target.kind !== 'scan') {
-    addBtn('Use Scan instead', { mode: 'scan', index: '' })
+    addBtn('use scan instead', { mode: 'scan', index: '' })
   }
   show(bar)
 }
@@ -597,29 +705,51 @@ function renderGrid() {
   const view = (state.sort.column && cols.includes(state.sort.column)) ? sortedItems() : state.items
   state.rendered = view
 
+  // Each row is: a line-number gutter, the columns, and a filler that takes the spare
+  // width so the columns stay packed to the left like a terminal table.
+  const { partition, sort } = state.keys
   const hr = document.createElement('tr')
+  if (cols.length) hr.appendChild(el('th', 'gutter', '#'))
   cols.forEach((c) => {
-    const th = document.createElement('th')
-    let label = c
-    if (state.sort.column === c) label += state.sort.dir === 'asc' ? ' ▲' : ' ▼'
-    th.textContent = label
-    th.className = 'sortable'
+    const th = el('th', 'sortable', c)
+    const role = c === partition ? 'pk' : c === sort ? 'sk' : ''
+    if (role) {
+      th.classList.add('key')
+      th.appendChild(el('span', 'key-tag', role))
+    }
+    if (state.sort.column === c) {
+      th.classList.add('sorted')
+      th.appendChild(el('span', 'sort-arrow', state.sort.dir === 'asc' ? '▲' : '▼'))
+    }
     th.addEventListener('click', () => onHeaderClick(c))
     hr.appendChild(th)
   })
+  if (cols.length) hr.appendChild(el('th', 'fill'))
   thead.appendChild(hr)
 
   view.forEach((item, idx) => {
     const tr = document.createElement('tr')
+    tr.appendChild(el('td', 'gutter', String(idx + 1)))
     cols.forEach((c) => {
-      const td = document.createElement('td')
       const text = cellText(item[c])
-      td.textContent = text.length > 80 ? text.slice(0, 77) + '…' : text
+      const td = el('td', '', text.length > 80 ? text.slice(0, 77) + '…' : text)
+      const kind = cellKind(item[c])
+      if (kind) td.classList.add('t-' + kind)
+      if (c === partition || c === sort) td.classList.add('key')
       tr.appendChild(td)
     })
+    tr.appendChild(el('td', 'fill'))
     tr.addEventListener('click', () => showItem(idx))
     tbody.appendChild(tr)
   })
+
+  if (view.length === 0 && state.loaded && state.pending === 0 && statusKind(state.status) !== 'error') {
+    const tr = el('tr', 'grid-empty')
+    const td = el('td', '', state.filterActive ? 'no items match this filter' : 'no items in this table')
+    td.colSpan = cols.length + 2
+    tr.appendChild(td)
+    tbody.appendChild(tr)
+  }
 }
 
 // --- The item window: one JSON editor for an item, a new item or the schema ---
@@ -630,6 +760,7 @@ function renderGrid() {
 const detail = {
   mode: 'schema',                                      // 'item' | 'new' | 'schema' (see detailActions)
   gen: 0, tab: null, item: null, opened: '', busy: false,
+  escArmed: false,                                     // Esc was pressed once over unsaved edits
 }
 let cmEditor = null
 let editorFallback = null
@@ -680,6 +811,10 @@ function renderDetailBody() {
 
 // The text was edited: recompute the matches but stay where the user is typing.
 function onDetailEdit() {
+  if (detail.escArmed) {                               // kept editing: withdraw the discard warning
+    detail.escArmed = false
+    $('detail-error').textContent = ''
+  }
   syncDetailButtons()
   detailFind.matches = findMatches(getDetailText(), $('detail-search').value)
   detailFind.idx = keepMatch(detailFind.idx, detailFind.matches.length)
@@ -721,6 +856,9 @@ function onDetailShortcut(e) {
     e.preventDefault()
     $('detail-search').focus()
     $('detail-search').select()
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    saveDetail()
   } else if (e.key === 'F3') {
     e.preventDefault()
     stepDetailFind(e.shiftKey ? -1 : 1)
@@ -740,7 +878,7 @@ function setDetailBusy(busy) {
 
 function openDetail(title, text, mode, item) {
   const actions = detailActions(mode)
-  Object.assign(detail, { mode, gen: detail.gen + 1, tab: state, item: item || null, busy: false })
+  Object.assign(detail, { mode, gen: detail.gen + 1, tab: state, item: item || null, busy: false, escArmed: false })
   $('detail-title').textContent = title
   $('detail-search').value = ''
   $('detail-error').textContent = ''
@@ -761,6 +899,18 @@ function closeDetail() {
   hide($('confirm'))
 }
 
+// Esc on the item window. Unlike the close button it never discards edits at the first
+// press: an edited item asks for a second Esc.
+function escapeDetail() {
+  const dirty = detailActions(detail.mode).editable && getDetailText() !== detail.opened
+  if (dirty && !detail.escArmed) {
+    detail.escArmed = true
+    $('detail-error').textContent = 'Unsaved changes — press Esc again to discard them.'
+    return
+  }
+  closeDetail()
+}
+
 // A save/delete failed: tell the user in the window it came from, or in the status
 // line when that window is already gone.
 function reportDetailError(gen, tab, inWindow, inStatus) {
@@ -770,20 +920,21 @@ function reportDetailError(gen, tab, inWindow, inStatus) {
     return
   }
   tab.status = inStatus
-  if (tab.id === conn.activeId) $('status').textContent = inStatus
+  if (tab.id === conn.activeId) setStatus(inStatus)
+  paintTabState(tab)
 }
 
 function showItem(idx) {
   const item = state.rendered[idx]
-  openDetail('Item', JSON.stringify(item, null, 2), 'item', item)
+  openDetail('item · ' + state.currentTable, JSON.stringify(item, null, 2), 'item', item)
 }
 
 function openNewItem() {
-  openDetail('New item', JSON.stringify(buildItemTemplate(state.keys), null, 2), 'new')
+  openDetail('new item · ' + state.currentTable, JSON.stringify(buildItemTemplate(state.keys), null, 2), 'new')
 }
 
 function showSchema() {
-  openDetail('Schema: ' + state.currentTable, state.schemaRaw || '', 'schema')
+  openDetail('schema · ' + state.currentTable, state.schemaRaw || '', 'schema')
 }
 
 function copyDetail() {
@@ -791,11 +942,11 @@ function copyDetail() {
   const flash = (label) => {
     clearTimeout(btn._restoreTimer)
     btn.textContent = label
-    btn._restoreTimer = setTimeout(() => { btn.textContent = 'Copy' }, 1200)
+    btn._restoreTimer = setTimeout(() => { btn.textContent = 'copy' }, 1200)
   }
   navigator.clipboard.writeText(getDetailText())
-    .then(() => flash('Copied!'))
-    .catch(() => flash('Copy failed'))
+    .then(() => flash('copied!'))
+    .catch(() => flash('copy failed'))
 }
 
 function csvEscape(s) {
@@ -819,7 +970,7 @@ async function exportJSON() {
   try {
     await window.api.exportFile(state.currentTable + '.json', JSON.stringify(state.items, null, 2))
   } catch (err) {
-    $('status').textContent = 'Export failed: ' + err.message
+    setStatus('Export failed: ' + err.message)
   }
 }
 
@@ -828,7 +979,7 @@ async function exportCSV() {
   try {
     await window.api.exportFile(state.currentTable + '.csv', buildCSV())
   } catch (err) {
-    $('status').textContent = 'Export failed: ' + err.message
+    setStatus('Export failed: ' + err.message)
   }
 }
 
@@ -843,6 +994,7 @@ async function saveDetail() {
     return
   }
   const { gen, tab } = detail
+  detail.escArmed = false
   $('detail-error').textContent = ''
   setDetailBusy(true)
   try {
@@ -890,7 +1042,37 @@ function openCreateTable() {
   const defRegion = (state && state.region) || (conn.regions[0] && conn.regions[0].region) || AWS_REGIONS[0]
   $('ct-region').value = defRegion
   $('ct-error').textContent = ''
+  syncCapacityFields()
   show($('createtable'))
+  $('ct-name').focus()
+}
+
+// Read/write capacity only applies to provisioned billing.
+function syncCapacityFields() {
+  document.querySelector('.ct-form').classList.toggle('provisioned', $('ct-billing').value === 'PROVISIONED')
+}
+
+function overlayOpen() {
+  return ['detail', 'createtable', 'confirm'].some((id) => !$(id).classList.contains('hidden'))
+}
+
+// Esc closes the top-most layer; Alt+1…9 switches tabs when no window is open.
+function onGlobalKey(e) {
+  if (e.key === 'Escape') {
+    if (!$('ctx-menu').classList.contains('hidden')) { hideContextMenu(); return }
+    if (!$('confirm').classList.contains('hidden')) { hide($('confirm')); return }
+    if (!$('createtable').classList.contains('hidden')) { hide($('createtable')); return }
+    // The editor may have used this Esc itself (e.g. to drop extra cursors).
+    if (!$('detail').classList.contains('hidden') && !e.defaultPrevented) escapeDetail()
+    return
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key) && !overlayOpen()) {
+    const tab = conn.tabs[Number(e.key) - 1]
+    if (tab) {
+      e.preventDefault()
+      activate(tab.id)
+    }
+  }
 }
 
 async function submitCreateTable() {
@@ -924,6 +1106,12 @@ async function submitCreateTable() {
 
 window.addEventListener('DOMContentLoaded', () => {
   $('table-filter').addEventListener('input', renderSidebar)
+  // The tab bar has no scrollbar: the wheel scrolls it sideways.
+  $('tab-bar').addEventListener('wheel', (e) => {
+    if (!e.deltaY || e.shiftKey) return
+    e.preventDefault()
+    $('tab-bar').scrollLeft += e.deltaY
+  }, { passive: false })
   $('profile-select').addEventListener('change', (e) => discoverInto(e.target.value, true))
   $('refresh-btn').addEventListener('click', () => { if (conn.profile) discoverInto(conn.profile, false) })
   $('schema-btn').addEventListener('click', showSchema)
@@ -949,6 +1137,13 @@ window.addEventListener('DOMContentLoaded', () => {
   $('detail-save').addEventListener('click', saveDetail)
   $('ct-close').addEventListener('click', () => hide($('createtable')))
   $('ct-create').addEventListener('click', submitCreateTable)
+  $('ct-billing').addEventListener('change', syncCapacityFields)
+  document.querySelector('.ct-form').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      e.preventDefault()
+      submitCreateTable()
+    }
+  })
   $('confirm-no').addEventListener('click', () => hide($('confirm')))
   $('confirm-yes').addEventListener('click', doDelete)
   $('ctx-open-new').addEventListener('click', () => {
@@ -959,6 +1154,6 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!$('ctx-menu').contains(e.target)) hideContextMenu()
   })
   document.addEventListener('scroll', hideContextMenu, true)
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContextMenu() })
+  document.addEventListener('keydown', onGlobalKey)
   init()
 })

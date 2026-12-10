@@ -58,9 +58,55 @@ function saveEnabled(mode, openedText, currentText, busy) {
   return detailActions(mode).save && !busy && currentText !== openedText
 }
 
+// How a status-line text reads: 'busy' while something loads, 'error' when it reports
+// a failure ('Error: …', 'Save failed: …'), '' for an ordinary summary.
+function statusKind(text) {
+  if (!text) return ''
+  if (/^(loading|fetching)/i.test(text)) return 'busy'
+  if (/^(error\b|\w+ failed\b)/i.test(text)) return 'error'
+  return ''
+}
+
+// State of a tab, shown as a coloured dot: 'working' while it loads or fetches a page,
+// 'error' when its last request failed, 'idle' otherwise.
+function tabPhase(tab) {
+  if (tab.pending > 0) return 'working'
+  const kind = statusKind(tab.status)
+  if (kind === 'error') return 'error'
+  if (kind === 'busy' || !tab.loaded) return 'working'
+  return 'idle'
+}
+
+// The more urgent of two phases (error > working > idle); either may be undefined.
+function mergePhase(a, b) {
+  const rank = { idle: 1, working: 2, error: 3 }
+  return (rank[b] || 0) > (rank[a] || 0) ? b : a
+}
+
+// One-word state of a tab for the "open" list: 'loading', 'fetching', 'error', or how
+// many rows it holds ('500+ rows' when more pages are available).
+function tabStateLabel(tab) {
+  const phase = tabPhase(tab)
+  if (phase === 'error') return 'error'
+  if (phase === 'working') return tab.loaded ? 'fetching' : 'loading'
+  const n = tab.items.length
+  return n + (tab.cursor ? '+' : '') + (n === 1 && !tab.cursor ? ' row' : ' rows')
+}
+
+// Kind of a grid value, used to colour its cell: 'num', 'bool', 'obj' (maps, lists,
+// sets), or '' for text and missing values.
+function cellKind(value) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'number') return 'num'
+  if (typeof value === 'boolean') return 'bool'
+  if (typeof value === 'object') return 'obj'
+  return ''
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {                                   // Node (tests)
     findMatches, stepMatch, matchLabel, buildItemTemplate, detailActions, keepMatch, saveEnabled,
+    statusKind, tabPhase, mergePhase, tabStateLabel, cellKind,
   }
 }
 // In the browser these are window globals, consumed by app.js.

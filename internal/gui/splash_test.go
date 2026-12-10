@@ -31,7 +31,7 @@ func TestEncodePowershell(t *testing.T) {
 
 func TestSplashScriptContainsMarkers(t *testing.T) {
 	s := splashScript("WAIT_MARKER")
-	for _, want := range []string{"WAIT_MARKER", "Marquee", "TopMost", "ShowDialog"} {
+	for _, want := range []string{"WAIT_MARKER", "Forms.Timer", "TopMost", "ShowDialog"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("splashScript missing %q", want)
 		}
