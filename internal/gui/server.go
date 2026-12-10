@@ -343,6 +343,15 @@ func (s *server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Rebuild with the schema now that it is known, so values compared against
+	// declared (key) attributes carry the schema's type instead of a guess: a
+	// String key holding digits must be sent as S, not N.
+	var attrTypes map[string]string
+	if info != nil {
+		attrTypes = info.AttributeTypes
+	}
+	expr, names, values = query.BuildTypedExpression(conds, attrTypes)
+
 	var plan query.Plan
 	switch req.Strategy.Mode {
 	case "scan":

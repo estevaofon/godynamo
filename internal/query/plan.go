@@ -182,9 +182,9 @@ func PlanForIndex(info *dynamo.TableInfo, conds []Condition, indexName string) (
 	}
 
 	names := map[string]string{"#pk": keyAttr}
-	values := map[string]interface{}{":pkval": ParseValue(conds[keyIdx].Value)}
+	values := map[string]interface{}{":pkval": typedValue(keyAttr, conds[keyIdx].Value, info.AttributeTypes)}
 
-	filterExpr, fNames, fValues := BuildExpression(rest)
+	filterExpr, fNames, fValues := BuildTypedExpression(rest, info.AttributeTypes)
 	for k, v := range fNames {
 		names[k] = v
 	}

@@ -50,3 +50,17 @@ func TestOperatorIotaSync(t *testing.T) {
 		t.Fatalf("OpNotExists out of sync: ui=%d query=%d", OpNotExists, query.OpNotExists)
 	}
 }
+
+// Regression: the TUI filter must honour the table schema, so a String key
+// holding digits is not sent to DynamoDB as a Number.
+func TestFilterBuilderBuildTypedExpressionHonoursSchema(t *testing.T) {
+	fb := NewFilterBuilder()
+	fb.Conditions[0].AttributeName.SetValue("pk")
+	fb.Conditions[0].Operator = OpEquals
+	fb.Conditions[0].AttributeValue.SetValue("227059")
+
+	_, _, values := fb.BuildTypedExpression(map[string]string{"pk": "S"})
+	if got, ok := values[":val0"].(string); !ok || got != "227059" {
+		t.Fatalf(":val0=%#v (%T), want string \"227059\"", values[":val0"], values[":val0"])
+	}
+}

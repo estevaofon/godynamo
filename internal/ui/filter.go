@@ -250,9 +250,18 @@ func (f *FilterBuilder) Update(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// BuildExpression builds a DynamoDB filter expression by delegating to the
-// shared query package (single source of truth with the GUI bridge).
+// BuildExpression builds a DynamoDB filter expression without schema knowledge
+// (value types are inferred from their text). Used for the on-screen preview;
+// to run a filter use BuildTypedExpression.
 func (f *FilterBuilder) BuildExpression() (string, map[string]string, map[string]interface{}) {
+	return f.BuildTypedExpression(nil)
+}
+
+// BuildTypedExpression builds a DynamoDB filter expression by delegating to the
+// shared query package (single source of truth with the GUI bridge). attrTypes
+// is the table's schema-declared attribute types (dynamo.TableInfo.AttributeTypes,
+// may be nil) so key values are sent with the type the schema expects.
+func (f *FilterBuilder) BuildTypedExpression(attrTypes map[string]string) (string, map[string]string, map[string]interface{}) {
 	conds := make([]query.Condition, len(f.Conditions))
 	for i, c := range f.Conditions {
 		conds[i] = query.Condition{
@@ -262,7 +271,7 @@ func (f *FilterBuilder) BuildExpression() (string, map[string]string, map[string
 			Value:    c.AttributeValue.Value(),
 		}
 	}
-	return query.BuildExpression(conds)
+	return query.BuildTypedExpression(conds, attrTypes)
 }
 
 // View renders the filter builder

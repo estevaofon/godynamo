@@ -210,3 +210,56 @@ func TestPlanForIndexNilInfo(t *testing.T) {
 		t.Fatal("want error when table schema is nil")
 	}
 }
+
+// Regression for the "Condition parameter type does not match schema type"
+// ValidationException: the key condition value must follow the schema type.
+func TestPlanStringPartitionKeyWithNumericValueQueriesAsString(t *testing.T) {
+	info := &dynamo.TableInfo{
+		PartitionKey:   "pk",
+		PartitionType:  "S",
+		AttributeTypes: map[string]string{"pk": "S"},
+	}
+	expr, names, values := BuildTypedExpression(
+		[]Condition{{Name: "pk", Operator: OpEquals, Value: "227059"}}, info.AttributeTypes)
+	p := BuildPlan(info, expr, names, values)
+	if p.Mode != ModeQuery {
+		t.Fatalf("want ModeQuery, got %v", p.Mode)
+	}
+	if got, ok := p.Values[":val0"].(string); !ok || got != "227059" {
+		t.Fatalf(":val0=%#v (%T), want string \"227059\"", p.Values[":val0"], p.Values[":val0"])
+	}
+}
+
+func TestPlanForIndexStringKeyWithNumericValueQueriesAsString(t *testing.T) {
+	info := &dynamo.TableInfo{
+		PartitionKey:   "pk",
+		GSIs:           []dynamo.IndexInfo{{Name: "by-tenant", PartitionKey: "tenant"}},
+		AttributeTypes: map[string]string{"pk": "S", "tenant": "S", "version": "N"},
+	}
+	// Forced base table.
+	p, err := PlanForIndex(info, []Condition{{Name: "pk", Operator: OpEquals, Value: "227059"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := p.Values[":pkval"].(string); !ok || got != "227059" {
+		t.Fatalf("table :pkval=%#v (%T), want string", p.Values[":pkval"], p.Values[":pkval"])
+	}
+	// Forced GSI, plus a typed remaining filter condition.
+	p, err = PlanForIndex(info, []Condition{
+		{Name: "tenant", Operator: OpEquals, Value: "42"},
+		{Name: "pk", Operator: OpEquals, Value: "7"},
+		{Name: "version", Operator: OpEquals, Value: "3"},
+	}, "by-tenant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Values[":pkval"] != "42" {
+		t.Fatalf("gsi :pkval=%#v, want string \"42\"", p.Values[":pkval"])
+	}
+	if p.Values[":val0"] != "7" {
+		t.Fatalf("filter on S attribute=%#v, want string \"7\"", p.Values[":val0"])
+	}
+	if p.Values[":val1"] != float64(3) {
+		t.Fatalf("filter on N attribute=%#v, want float64 3", p.Values[":val1"])
+	}
+}

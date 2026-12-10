@@ -329,3 +329,42 @@ func memberTag(av types.AttributeValue) string {
 		return "?"
 	}
 }
+
+// The planner needs the declared type of every key attribute (table AND index
+// keys) so it can send key-condition values with the schema's type.
+func TestDescribeTableExposesAttributeTypes(t *testing.T) {
+	f := &fakeAPI{describe: &dynamodb.DescribeTableOutput{Table: &types.TableDescription{
+		TableName:      aws.String("Flags"),
+		TableStatus:    types.TableStatusActive,
+		ItemCount:      aws.Int64(1),
+		TableSizeBytes: aws.Int64(1),
+		AttributeDefinitions: []types.AttributeDefinition{
+			{AttributeName: aws.String("pk"), AttributeType: types.ScalarAttributeTypeS},
+			{AttributeName: aws.String("sk"), AttributeType: types.ScalarAttributeTypeN},
+			{AttributeName: aws.String("gpk"), AttributeType: types.ScalarAttributeTypeS},
+		},
+		KeySchema: []types.KeySchemaElement{
+			{AttributeName: aws.String("pk"), KeyType: types.KeyTypeHash},
+			{AttributeName: aws.String("sk"), KeyType: types.KeyTypeRange},
+		},
+		GlobalSecondaryIndexes: []types.GlobalSecondaryIndexDescription{
+			{IndexName: aws.String("gsi1"), IndexStatus: types.IndexStatusActive,
+				KeySchema: []types.KeySchemaElement{
+					{AttributeName: aws.String("gpk"), KeyType: types.KeyTypeHash},
+				}},
+		},
+	}}}
+	info, err := newTestClient(f).DescribeTable(context.Background(), "Flags")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"pk": "S", "sk": "N", "gpk": "S"}
+	if len(info.AttributeTypes) != len(want) {
+		t.Fatalf("AttributeTypes=%v want %v", info.AttributeTypes, want)
+	}
+	for name, typ := range want {
+		if info.AttributeTypes[name] != typ {
+			t.Errorf("AttributeTypes[%q]=%q want %q", name, info.AttributeTypes[name], typ)
+		}
+	}
+}

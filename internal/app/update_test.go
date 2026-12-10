@@ -129,3 +129,37 @@ var errTest = testError("test error")
 type testError string
 
 func (e testError) Error() string { return string(e) }
+
+// Regression: applying a filter in the TUI must type key values from the table
+// schema, so a String key holding digits is not queried as a Number. The
+// returned (AWS-bound) command is discarded by drive and never executed.
+func TestUpdateQueryEnterTypesValuesFromSchema(t *testing.T) {
+	m := New()
+	m.view = viewQuery
+	m.tableInfo = &dynamo.TableInfo{
+		PartitionKey: "pk", PartitionType: "S",
+		AttributeTypes: map[string]string{"pk": "S"},
+	}
+	m.filterBuilder.Conditions[0].AttributeName.SetValue("pk")
+	m.filterBuilder.Conditions[0].AttributeValue.SetValue("227059")
+
+	m = drive(m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	if got, ok := m.filterValues[":val0"].(string); !ok || got != "227059" {
+		t.Fatalf(":val0=%#v (%T), want string \"227059\"", m.filterValues[":val0"], m.filterValues[":val0"])
+	}
+}
+
+func TestUpdateQueryEnterWithoutSchemaStillWorks(t *testing.T) {
+	m := New()
+	m.view = viewQuery
+	m.tableInfo = nil
+	m.filterBuilder.Conditions[0].AttributeName.SetValue("age")
+	m.filterBuilder.Conditions[0].AttributeValue.SetValue("42")
+
+	m = drive(m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	if m.filterValues[":val0"] != float64(42) {
+		t.Fatalf(":val0=%#v, want float64 42", m.filterValues[":val0"])
+	}
+}

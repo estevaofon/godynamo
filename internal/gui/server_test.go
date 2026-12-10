@@ -26,6 +26,9 @@ type fakeBackend struct {
 	deleteErr error
 	createIn  dynamo.CreateTableInput
 	createErr error
+
+	lastQuery      dynamo.QueryInput
+	lastScanValues map[string]interface{}
 }
 
 func (f *fakeBackend) ListTables(ctx context.Context) ([]string, error) { return f.tables, nil }
@@ -37,10 +40,12 @@ func (f *fakeBackend) DescribeTable(ctx context.Context, name string) (*dynamo.T
 func (f *fakeBackend) ScanTable(ctx context.Context, name string, limit int32,
 	startKey map[string]types.AttributeValue, filterExpr string,
 	names map[string]string, values map[string]interface{}) (*dynamo.ScanResult, error) {
+	f.lastScanValues = values
 	return f.scan, f.scanErr
 }
 
 func (f *fakeBackend) QueryTable(ctx context.Context, input dynamo.QueryInput) (*dynamo.QueryResult, error) {
+	f.lastQuery = input
 	return f.query, f.queryErr
 }
 
@@ -514,5 +519,39 @@ func TestRegionRoutingCachesPerRegion(t *testing.T) {
 	_ = do(s, http.MethodGet, "/tables/t/scan?region=sa-east-1", "")
 	if calls["sa-east-1"] != 1 {
 		t.Fatalf("want connectFn called once for sa-east-1, got %d", calls["sa-east-1"])
+	}
+}
+
+// Regression for the GUI error "Condition parameter type does not match schema
+// type": pk is a String holding digits, so the key condition value handed to
+// the backend must be a string, in every strategy.
+func TestQueryStringKeyWithNumericValueIsSentAsString(t *testing.T) {
+	info := &dynamo.TableInfo{
+		Name: "t", PartitionKey: "pk", PartitionType: "S",
+		AttributeTypes: map[string]string{"pk": "S"},
+	}
+	cases := []struct {
+		name, body, placeholder string
+		wantQuery               bool
+	}{
+		{"auto", `{"conditions":[{"name":"pk","op":"eq","value":"227059"}]}`, ":val0", true},
+		{"forced query", `{"conditions":[{"name":"pk","op":"eq","value":"227059"}],"strategy":{"mode":"query"}}`, ":pkval", true},
+		{"forced scan", `{"conditions":[{"name":"pk","op":"eq","value":"227059"}],"strategy":{"mode":"scan"}}`, ":val0", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeBackend{info: info, query: &dynamo.QueryResult{}, scan: &dynamo.ScanResult{}}
+			rec := do(newTestServer(f), http.MethodPost, "/tables/t/query?region=us-east-1", c.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
+			}
+			values := f.lastScanValues
+			if c.wantQuery {
+				values = f.lastQuery.ExpressionValues
+			}
+			if got, ok := values[c.placeholder].(string); !ok || got != "227059" {
+				t.Fatalf("%s=%#v (%T), want string \"227059\"", c.placeholder, values[c.placeholder], values[c.placeholder])
+			}
+		})
 	}
 }

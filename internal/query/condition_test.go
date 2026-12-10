@@ -107,3 +107,68 @@ func TestBuildExpressionGhostBeforeValidIsClean(t *testing.T) {
 		t.Fatalf("values=%v", values)
 	}
 }
+
+// Regression: a String key holding digits ("227059") must be sent as S, not N.
+// Guessing N from the text made DynamoDB reject the Query with "Condition
+// parameter type does not match schema type".
+func TestBuildTypedExpressionStringAttributeKeepsNumericLookingValue(t *testing.T) {
+	_, _, values := BuildTypedExpression(
+		[]Condition{{Name: "pk", Operator: OpEquals, Value: "227059"}},
+		map[string]string{"pk": "S"},
+	)
+	if got, ok := values[":val0"].(string); !ok || got != "227059" {
+		t.Fatalf(":val0=%#v (%T), want string \"227059\"", values[":val0"], values[":val0"])
+	}
+}
+
+func TestBuildTypedExpressionStringAttributeKeepsBoolAndNullLiterals(t *testing.T) {
+	for _, raw := range []string{"true", "false", "null", "1e3", "007"} {
+		_, _, values := BuildTypedExpression(
+			[]Condition{{Name: "pk", Operator: OpEquals, Value: raw}},
+			map[string]string{"pk": "S"},
+		)
+		if values[":val0"] != raw {
+			t.Errorf("%q → %#v, want the raw string", raw, values[":val0"])
+		}
+	}
+}
+
+func TestBuildTypedExpressionAppliesToEveryComparisonOperator(t *testing.T) {
+	ops := []Operator{OpEquals, OpNotEquals, OpGreaterThan, OpLessThan, OpGreaterOrEqual, OpLessOrEqual}
+	for _, op := range ops {
+		_, _, values := BuildTypedExpression(
+			[]Condition{{Name: "pk", Operator: op, Value: "42"}},
+			map[string]string{"pk": "S"},
+		)
+		if values[":val0"] != "42" {
+			t.Errorf("op %d: %#v, want string \"42\"", op, values[":val0"])
+		}
+	}
+}
+
+func TestBuildTypedExpressionNumberAndUnknownAttributesStillInferred(t *testing.T) {
+	_, _, values := BuildTypedExpression(
+		[]Condition{
+			{Name: "sk", Operator: OpEquals, Value: "42"},    // schema says N
+			{Name: "other", Operator: OpEquals, Value: "42"}, // not in the schema
+			{Name: "pk", Operator: OpEquals, Value: "42"},    // schema says S
+		},
+		map[string]string{"pk": "S", "sk": "N"},
+	)
+	if values[":val0"] != float64(42) {
+		t.Errorf("N attribute: %#v, want float64 42", values[":val0"])
+	}
+	if values[":val1"] != float64(42) {
+		t.Errorf("unknown attribute: %#v, want float64 42", values[":val1"])
+	}
+	if values[":val2"] != "42" {
+		t.Errorf("S attribute: %#v, want string \"42\"", values[":val2"])
+	}
+}
+
+func TestBuildExpressionWithoutSchemaUnchanged(t *testing.T) {
+	_, _, values := BuildTypedExpression([]Condition{{Name: "pk", Operator: OpEquals, Value: "42"}}, nil)
+	if values[":val0"] != float64(42) {
+		t.Fatalf("nil schema must keep inference, got %#v", values[":val0"])
+	}
+}

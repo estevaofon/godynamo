@@ -33,8 +33,9 @@ type Condition struct {
 	Value    string
 }
 
-// ParseValue coerces a raw string to number, bool, null, or string.
-// Verbatim port of the TUI's parseValue.
+// ParseValue coerces a raw string to number, bool, null, or string by guessing
+// from its text. It is only a fallback for attributes whose type the table
+// schema does not declare; see typedValue. Verbatim port of the TUI's parseValue.
 func ParseValue(value string) interface{} {
 	if f, err := strconv.ParseFloat(value, 64); err == nil {
 		return f
@@ -51,10 +52,32 @@ func ParseValue(value string) interface{} {
 	return value
 }
 
-// BuildExpression builds a DynamoDB filter expression from conditions.
-// Verbatim port of the TUI's FilterBuilder.BuildExpression, operating on
-// []Condition instead of textinput widgets (same placeholders, same skips).
+// typedValue picks the DynamoDB type for a comparison value. When the table
+// schema declares the attribute as a String (attrTypes[name] == "S") the raw
+// text is sent as-is: a String key holding digits ("227059") must not be
+// guessed as a Number, or DynamoDB rejects the Query with "Condition parameter
+// type does not match schema type" (and a Scan silently matches nothing).
+// Attributes the schema does not declare keep the ParseValue inference.
+func typedValue(name, value string, attrTypes map[string]string) interface{} {
+	if attrTypes[name] == "S" {
+		return value
+	}
+	return ParseValue(value)
+}
+
+// BuildExpression builds a DynamoDB filter expression from conditions, inferring
+// every value's type from its text. Prefer BuildTypedExpression when the table
+// schema is known.
 func BuildExpression(conds []Condition) (string, map[string]string, map[string]interface{}) {
+	return BuildTypedExpression(conds, nil)
+}
+
+// BuildTypedExpression builds a DynamoDB filter expression from conditions.
+// attrTypes maps attribute names to their schema-declared scalar type ("S",
+// "N", "B") — dynamo.TableInfo.AttributeTypes — and may be nil; see typedValue.
+// Port of the TUI's FilterBuilder.BuildExpression, operating on []Condition
+// instead of textinput widgets (same placeholders, same skips).
+func BuildTypedExpression(conds []Condition, attrTypes map[string]string) (string, map[string]string, map[string]interface{}) {
 	var expressions []string
 	attrNames := make(map[string]string)
 	attrValues := make(map[string]interface{})
@@ -78,7 +101,7 @@ func BuildExpression(conds []Condition) (string, map[string]string, map[string]i
 				continue
 			}
 			valuePlaceholder := fmt.Sprintf(":val%d", valueCounter)
-			attrValues[valuePlaceholder] = ParseValue(value)
+			attrValues[valuePlaceholder] = typedValue(name, value, attrTypes)
 			expr = fmt.Sprintf("%s = %s", namePlaceholder, valuePlaceholder)
 			valueCounter++
 		case OpNotEquals:
@@ -86,7 +109,7 @@ func BuildExpression(conds []Condition) (string, map[string]string, map[string]i
 				continue
 			}
 			valuePlaceholder := fmt.Sprintf(":val%d", valueCounter)
-			attrValues[valuePlaceholder] = ParseValue(value)
+			attrValues[valuePlaceholder] = typedValue(name, value, attrTypes)
 			expr = fmt.Sprintf("%s <> %s", namePlaceholder, valuePlaceholder)
 			valueCounter++
 		case OpGreaterThan:
@@ -94,7 +117,7 @@ func BuildExpression(conds []Condition) (string, map[string]string, map[string]i
 				continue
 			}
 			valuePlaceholder := fmt.Sprintf(":val%d", valueCounter)
-			attrValues[valuePlaceholder] = ParseValue(value)
+			attrValues[valuePlaceholder] = typedValue(name, value, attrTypes)
 			expr = fmt.Sprintf("%s > %s", namePlaceholder, valuePlaceholder)
 			valueCounter++
 		case OpLessThan:
@@ -102,7 +125,7 @@ func BuildExpression(conds []Condition) (string, map[string]string, map[string]i
 				continue
 			}
 			valuePlaceholder := fmt.Sprintf(":val%d", valueCounter)
-			attrValues[valuePlaceholder] = ParseValue(value)
+			attrValues[valuePlaceholder] = typedValue(name, value, attrTypes)
 			expr = fmt.Sprintf("%s < %s", namePlaceholder, valuePlaceholder)
 			valueCounter++
 		case OpGreaterOrEqual:
@@ -110,7 +133,7 @@ func BuildExpression(conds []Condition) (string, map[string]string, map[string]i
 				continue
 			}
 			valuePlaceholder := fmt.Sprintf(":val%d", valueCounter)
-			attrValues[valuePlaceholder] = ParseValue(value)
+			attrValues[valuePlaceholder] = typedValue(name, value, attrTypes)
 			expr = fmt.Sprintf("%s >= %s", namePlaceholder, valuePlaceholder)
 			valueCounter++
 		case OpLessOrEqual:
@@ -118,7 +141,7 @@ func BuildExpression(conds []Condition) (string, map[string]string, map[string]i
 				continue
 			}
 			valuePlaceholder := fmt.Sprintf(":val%d", valueCounter)
-			attrValues[valuePlaceholder] = ParseValue(value)
+			attrValues[valuePlaceholder] = typedValue(name, value, attrTypes)
 			expr = fmt.Sprintf("%s <= %s", namePlaceholder, valuePlaceholder)
 			valueCounter++
 		case OpContains:

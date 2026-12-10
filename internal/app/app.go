@@ -1092,7 +1092,13 @@ func (m *Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.filterBuilder.NextField()
 			} else {
 				// Execute filter
-				expr, names, values := m.filterBuilder.BuildExpression()
+				// Type key values from the table schema (a String key holding
+				// digits must be sent as S, not N).
+				var attrTypes map[string]string
+				if m.tableInfo != nil {
+					attrTypes = m.tableInfo.AttributeTypes
+				}
+				expr, names, values := m.filterBuilder.BuildTypedExpression(attrTypes)
 				m.filterExpr = expr
 				m.filterNames = names
 				m.filterValues = values

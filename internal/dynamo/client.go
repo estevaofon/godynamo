@@ -252,6 +252,10 @@ type TableInfo struct {
 	GSIs           []IndexInfo
 	LSIs           []IndexInfo
 	RawJSON        string // Full JSON response from DescribeTable
+	// AttributeTypes maps every attribute declared in the table's
+	// AttributeDefinitions (table, GSI and LSI key attributes) to its scalar
+	// type: "S", "N" or "B". Non-key attributes are schemaless and absent.
+	AttributeTypes map[string]string
 }
 
 // IndexInfo contains index metadata
@@ -280,6 +284,13 @@ func (c *Client) DescribeTable(ctx context.Context, tableName string) (*TableInf
 		ItemCount: *output.Table.ItemCount,
 		SizeBytes: *output.Table.TableSizeBytes,
 		RawJSON:   string(rawJSON),
+	}
+
+	if len(output.Table.AttributeDefinitions) > 0 {
+		info.AttributeTypes = make(map[string]string, len(output.Table.AttributeDefinitions))
+		for _, attr := range output.Table.AttributeDefinitions {
+			info.AttributeTypes[aws.ToString(attr.AttributeName)] = string(attr.AttributeType)
+		}
 	}
 
 	// Get key schema
