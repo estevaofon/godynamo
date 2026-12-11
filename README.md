@@ -112,9 +112,15 @@ panes, and colour kept for state. Every open table carries a **state dot** — y
 while it loads or fetches a page, red when its last request failed, green at rest —
 on its tab, in the table list and in the **open** list at the foot of the sidebar.
 
+**Refresh** in the toolbar reloads the open table — its schema and the first page —
+so items written from somewhere else show up without reopening the table. The
+applied filter, the sort and the scroll position are kept, and it is also how a tab
+whose load failed is retried.
+
 | Key | Action |
 | --- | --- |
 | `Alt+1` … `Alt+9` | Switch to that tab |
+| `F5` / `Ctrl+R` | Refresh the open table |
 | `Ctrl+F` | Find inside the open item (`Enter` / `Shift+Enter` or `F3` to step) |
 | `Ctrl+S` | Save the open item (only once it was edited) |
 | `Esc` | Close the top-most window; over unsaved edits it asks for a second `Esc` |

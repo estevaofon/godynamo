@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const {
   findMatches, stepMatch, matchLabel, buildItemTemplate, detailActions, keepMatch, saveEnabled,
-  statusKind, tabPhase, mergePhase, tabStateLabel, cellKind,
+  statusKind, tabPhase, mergePhase, tabStateLabel, cellKind, refreshEnabled,
 } = require('./helpers.js')
 
 test('stepMatch: next advances and wraps to the first match', () => {
@@ -155,6 +155,25 @@ test('tabPhase: a failed request is an error, loaded or not', () => {
 
 test('tabPhase: a loaded tab at rest is idle', () => {
   assert.equal(tabPhase(tabOf({ status: '3 returned' })), 'idle')
+})
+
+test('refreshEnabled: a loaded tab at rest can be refreshed', () => {
+  assert.equal(refreshEnabled(tabOf({ status: '3 returned' })), true)
+})
+
+test('refreshEnabled: a failed tab can be refreshed, which is how it is retried', () => {
+  assert.equal(refreshEnabled(tabOf({ loaded: false, status: 'Error: boom' })), true)
+  assert.equal(refreshEnabled(tabOf({ status: 'Save failed: boom' })), true)
+})
+
+test('refreshEnabled: not while the tab is loading or has a request in flight', () => {
+  assert.equal(refreshEnabled(tabOf({ loaded: false, status: 'loading…' })), false)
+  assert.equal(refreshEnabled(tabOf({ status: 'loading…' })), false)
+  assert.equal(refreshEnabled(tabOf({ pending: 1, status: '3 returned' })), false)
+})
+
+test('refreshEnabled: nothing to refresh without an open tab', () => {
+  assert.equal(refreshEnabled(null), false)
 })
 
 test('mergePhase: keeps the more urgent phase', () => {

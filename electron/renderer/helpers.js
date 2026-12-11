@@ -77,6 +77,12 @@ function tabPhase(tab) {
   return 'idle'
 }
 
+// Whether the open tab can be refreshed: any tab that is not already loading or
+// fetching. A failed tab qualifies — refreshing is how it is retried.
+function refreshEnabled(tab) {
+  return !!tab && tabPhase(tab) !== 'working'
+}
+
 // The more urgent of two phases (error > working > idle); either may be undefined.
 function mergePhase(a, b) {
   const rank = { idle: 1, working: 2, error: 3 }
@@ -106,7 +112,7 @@ function cellKind(value) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {                                   // Node (tests)
     findMatches, stepMatch, matchLabel, buildItemTemplate, detailActions, keepMatch, saveEnabled,
-    statusKind, tabPhase, mergePhase, tabStateLabel, cellKind,
+    statusKind, tabPhase, mergePhase, tabStateLabel, cellKind, refreshEnabled,
   }
 }
 // In the browser these are window globals, consumed by app.js.

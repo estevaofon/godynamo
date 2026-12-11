@@ -47,7 +47,7 @@ function showEmptyState() {
   setStatus('')
   $('mode-badge').textContent = ''
   renderCrumbs()
-  ;['schema-btn', 'filter-btn', 'new-item-btn', 'export-json', 'export-csv', 'more-btn']
+  ;['schema-btn', 'filter-btn', 'new-item-btn', 'export-json', 'export-csv', 'more-btn', 'table-refresh-btn']
     .forEach((id) => { $(id).disabled = true })
 }
 
@@ -56,6 +56,7 @@ function syncToolbar() {
   ;['schema-btn', 'filter-btn', 'new-item-btn', 'export-json', 'export-csv']
     .forEach((id) => { $(id).disabled = !ready })
   $('more-btn').disabled = !(state && state.cursor)
+  $('table-refresh-btn').disabled = !refreshEnabled(state)
   // The filter button shows whether its panel is open and how many conditions are applied.
   $('filter-btn').classList.toggle('on', !!(state && state.filterOpen))
   $('filter-count').textContent = state && state.filterCount ? String(state.filterCount) : ''
@@ -100,7 +101,10 @@ function paintTabState(tab) {
   if (!conn.tabs.includes(tab)) return
   renderTabs()
   if ($('sidebar-msg').classList.contains('hidden')) renderSidebar()
-  if (tab.id === conn.activeId) $('statusline').classList.toggle('busy', tabPhase(tab) === 'working')
+  if (tab.id === conn.activeId) {
+    $('statusline').classList.toggle('busy', tabPhase(tab) === 'working')
+    $('table-refresh-btn').disabled = !refreshEnabled(tab)
+  }
 }
 
 let ctxTarget = null
@@ -216,6 +220,13 @@ async function loadTab(tab) {
     if (tab.id === conn.activeId) setStatus(tab.status)
     paintTabState(tab)
   }
+}
+
+// Reloads the open table from scratch (schema, then the first page), keeping its
+// filter, strategy and sort. Also how a tab whose load failed is retried.
+function refreshTable() {
+  if (!refreshEnabled(state)) return
+  loadTab(state)
 }
 
 function closeTab(id) {
@@ -1056,7 +1067,8 @@ function overlayOpen() {
   return ['detail', 'createtable', 'confirm'].some((id) => !$(id).classList.contains('hidden'))
 }
 
-// Esc closes the top-most layer; Alt+1…9 switches tabs when no window is open.
+// Esc closes the top-most layer; F5 or Ctrl+R refreshes the open table and Alt+1…9
+// switches tabs, both only when no window is open.
 function onGlobalKey(e) {
   if (e.key === 'Escape') {
     if (!$('ctx-menu').classList.contains('hidden')) { hideContextMenu(); return }
@@ -1064,6 +1076,13 @@ function onGlobalKey(e) {
     if (!$('createtable').classList.contains('hidden')) { hide($('createtable')); return }
     // The editor may have used this Esc itself (e.g. to drop extra cursors).
     if (!$('detail').classList.contains('hidden') && !e.defaultPrevented) escapeDetail()
+    return
+  }
+  const mods = e.altKey || e.shiftKey
+  const ctrlR = (e.ctrlKey || e.metaKey) && !mods && e.key.toLowerCase() === 'r'
+  if ((e.key === 'F5' && !mods && !e.ctrlKey && !e.metaKey) || ctrlR) {
+    e.preventDefault()                                 // never reload the window itself: that drops every tab
+    if (!overlayOpen()) refreshTable()
     return
   }
   if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key) && !overlayOpen()) {
@@ -1115,6 +1134,7 @@ window.addEventListener('DOMContentLoaded', () => {
   $('profile-select').addEventListener('change', (e) => discoverInto(e.target.value, true))
   $('refresh-btn').addEventListener('click', () => { if (conn.profile) discoverInto(conn.profile, false) })
   $('schema-btn').addEventListener('click', showSchema)
+  $('table-refresh-btn').addEventListener('click', refreshTable)
   $('filter-btn').addEventListener('click', toggleFilter)
   $('filter-add').addEventListener('click', addCondition)
   $('filter-apply').addEventListener('click', applyFilter)
