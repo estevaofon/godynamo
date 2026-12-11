@@ -20,6 +20,9 @@ func defaultStartSplash(message string) func() {
 	}
 	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive",
 		"-EncodedCommand", encodePowershell(splashScript(message)))
+	if headless {
+		hideConsoleWindow(cmd) // PowerShell is a console program; the form is its own window
+	}
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, message)
 		return func() {}

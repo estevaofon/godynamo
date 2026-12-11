@@ -15,7 +15,20 @@ import (
 // Run starts the loopback HTTP bridge and launches the Electron desktop app.
 // It blocks until the Electron window is closed or the process is interrupted.
 // args is reserved for future flag parsing (e.g., --port); it is currently unused.
+//
+// A terminal window that Windows opened just for this process is let go of first,
+// so only the app's own window shows; a failure is then reported in a message box,
+// as there is no console left to print it on.
 func Run(args []string) error {
+	headless = releaseConsole()
+	err := run(args)
+	if err != nil && headless {
+		showError("Error running GoDynamo GUI: " + err.Error())
+	}
+	return err
+}
+
+func run(args []string) error {
 	dir, err := electronAppDir()
 	if err != nil {
 		return err

@@ -94,6 +94,11 @@ GoDynamo's desktop UI (Electron) is the default interface — running `godynamo`
 (no arguments) opens it. Use `godynamo tui` for the terminal UI (`godynamo gui`
 is an explicit alias for the default).
 
+On Windows, starting it from a shortcut, the Start menu or a double-click shows only
+the app window: the terminal Windows would open for it is let go of at once, and a
+start-up failure is reported in a message box. Started from a terminal, it keeps
+printing there as before.
+
 On **Windows** the Electron runtime is downloaded and installed automatically on
 first launch — no extra steps. On **Ubuntu / Linux** a few manual adjustments are
 required after install; see the [Linux / Ubuntu notes](#linux--ubuntu-notes) below.

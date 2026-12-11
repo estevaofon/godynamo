@@ -57,7 +57,6 @@ func npmName() string {
 func defaultRunNpmInstall(npm, dir string) error {
 	cmd := exec.Command(npm, "install")
 	cmd.Dir = dir
-	cmd.Stdout = os.Stderr
-	cmd.Stderr = os.Stderr
+	connectChild(cmd, os.Stderr, os.Stderr)
 	return cmd.Run()
 }

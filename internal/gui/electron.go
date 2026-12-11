@@ -23,8 +23,7 @@ func startElectron(dir string, port int, token string) (*exec.Cmd, error) {
 
 	cmd := exec.Command(bin, ".")
 	cmd.Dir = dir
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	connectChild(cmd, os.Stdout, os.Stderr)
 	cmd.Env = append(os.Environ(),
 		fmt.Sprintf("GODYNAMO_BRIDGE_PORT=%d", port),
 		"GODYNAMO_BRIDGE_TOKEN="+token,
