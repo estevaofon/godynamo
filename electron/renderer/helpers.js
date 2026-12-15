@@ -106,6 +106,7 @@ function cellKind(value) {
   if (typeof value === 'number') return 'num'
   if (typeof value === 'boolean') return 'bool'
   if (typeof value === 'object') return 'obj'
+  if (typeof value === 'string' && value !== '') return 'str'
   return ''
 }
 

@@ -273,6 +273,8 @@ table#grid { min-width: 100%; border-collapse: separate; border-spacing: 0; font
 #grid td.t-num { color: var(--peach); }
 #grid td.t-bool { color: var(--mauve); }
 #grid td.t-obj { color: var(--overlay1); }
+#grid td.t-str { color: var(--green); }
+#grid td.key.t-str { color: var(--text); }   /* keys stay neutral so they read as the row's identity */
 #grid tbody tr { cursor: pointer; }
 #grid tbody tr:hover td { background: var(--bg-pane-row); }
 #grid tbody tr:hover td.gutter { color: var(--accent); }

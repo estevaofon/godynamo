@@ -206,8 +206,12 @@ test('cellKind: numbers, booleans and structured values get a kind', () => {
   assert.equal(cellKind(['a']), 'obj')
 })
 
-test('cellKind: text and missing values have none', () => {
-  assert.equal(cellKind('42'), '')
+test('cellKind: non-empty text is a string', () => {
+  assert.equal(cellKind('42'), 'str')
+  assert.equal(cellKind('hello'), 'str')
+})
+
+test('cellKind: empty text and missing values have none', () => {
   assert.equal(cellKind(''), '')
   assert.equal(cellKind(null), '')
   assert.equal(cellKind(undefined), '')
