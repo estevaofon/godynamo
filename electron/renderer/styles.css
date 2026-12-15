@@ -7,6 +7,8 @@
 
   --bg: #1e1f24;            /* window, panes, modals */
   --bg-row: #24252c;        /* active / hovered row */
+  --bg-pane: #232429;       /* inside the open table pane, a step above --bg */
+  --bg-pane-row: #2b2c34;   /* hovered grid row inside the pane */
   --bg-sunk: #1a1b20;       /* inputs, filter panel */
   --surface0: #2c2d36;      /* buttons, inactive tabs */
   --surface1: #393a46;      /* hovered buttons */
@@ -218,7 +220,10 @@ select {
 #pane {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
   border: 1px solid var(--line-focus);
+  background: var(--bg-pane);
 }
+#pane.is-empty { background: var(--bg); }
+#pane ::-webkit-scrollbar-thumb { border-color: var(--bg-pane); }
 #pane.is-empty, body:has(.overlay:not(.hidden)) #pane { border-color: var(--line-pane); }
 #pane.is-empty #toolbar, #pane.is-empty #statusline { display: none; }
 
@@ -252,7 +257,7 @@ table#grid { min-width: 100%; border-collapse: separate; border-spacing: 0; font
 #grid th, #grid td { padding: 3px 12px; text-align: left; white-space: nowrap; }
 #grid th {
   position: sticky; top: 0; z-index: 1; padding-top: 6px; padding-bottom: 6px;
-  background: var(--bg); border-bottom: 1px solid var(--line-pane);
+  background: var(--bg-pane); border-bottom: 1px solid var(--line-pane);
   color: var(--overlay1); font-weight: 400;
 }
 #grid td { border-bottom: 1px solid var(--hair); }
@@ -269,7 +274,7 @@ table#grid { min-width: 100%; border-collapse: separate; border-spacing: 0; font
 #grid td.t-bool { color: var(--mauve); }
 #grid td.t-obj { color: var(--overlay1); }
 #grid tbody tr { cursor: pointer; }
-#grid tbody tr:hover td { background: var(--bg-row); }
+#grid tbody tr:hover td { background: var(--bg-pane-row); }
 #grid tbody tr:hover td.gutter { color: var(--accent); }
 #grid tbody tr.grid-empty { cursor: default; }
 #grid tbody tr.grid-empty td { padding: 18px 12px; border: 0; background: transparent; color: var(--overlay0); }
