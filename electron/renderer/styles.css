@@ -13,6 +13,7 @@
   --surface2: #4b4d5b;      /* scrollbar thumb (hover) */
   --line: #30313a;          /* dividers inside a pane */
   --line-pane: #4a4b55;     /* border of an unfocused pane */
+  --line-focus: #5f616e;    /* border of the open pane */
   --hair: #26272e;          /* grid row separators */
 
   --faint: #585b70;         /* line numbers, the dimmest text */
@@ -212,11 +213,11 @@ select {
 .tab-close:hover:not(:disabled) { background: transparent; color: var(--red); opacity: 1; }
 .tab.active .tab-close:hover:not(:disabled) { color: var(--bg); }
 
-/* The pane: the bordered box holding a table. The accent border means focus,
-   so it dims while a window is open on top of it. */
+/* The pane: the bordered box holding a table. A neutral grey border, a step
+   lighter than an unfocused pane, that dims while a window is open on top. */
 #pane {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--line-focus);
 }
 #pane.is-empty, body:has(.overlay:not(.hidden)) #pane { border-color: var(--line-pane); }
 #pane.is-empty #toolbar, #pane.is-empty #statusline { display: none; }
