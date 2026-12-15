@@ -7,8 +7,8 @@
 
   --bg: #1e1f24;            /* window, panes, modals */
   --bg-row: #24252c;        /* active / hovered row */
-  --bg-pane: #232429;       /* inside the open table pane, a step above --bg */
-  --bg-pane-row: #2b2c34;   /* hovered grid row inside the pane */
+  --bg-pane: #18191d;       /* inside the open table pane, a step below --bg */
+  --bg-pane-row: #22232a;   /* hovered grid row inside the pane */
   --bg-sunk: #1a1b20;       /* inputs, filter panel */
   --surface0: #2c2d36;      /* buttons, inactive tabs */
   --surface1: #393a46;      /* hovered buttons */
